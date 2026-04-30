@@ -15,7 +15,7 @@ export async function getTecnicos(): Promise<Tecnico[]> {
   return data.map(t => ({
     id: t.id,
     nome: t.nome,
-    horarioPadrao: t.horario_padrao,
+    horario_padrao: t.horario_padrao,
     hubs: t.hubs,
     ativo: t.ativo
   }));
@@ -78,15 +78,18 @@ export async function saveEscala(escala: EscalaMensal) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error("Não autenticado");
 
+  // Garantimos a substituição total do campo 'celulas' usando upsert com onConflict
   const { error } = await supabase
     .from('escalas_mensais')
     .upsert({
       user_id: user.id,
       ano: escala.ano,
       mes: escala.mes,
-      celulas: escala.celulas,
+      celulas: escala.celulas, // Substituição completa do objeto JSONB
       gerado_em: new Date().toISOString()
-    }, { onConflict: 'user_id,ano,mes' });
+    }, { 
+      onConflict: 'user_id,ano,mes' 
+    });
 
   if (error) throw error;
 }
@@ -124,7 +127,7 @@ export async function saveRegras(regras: RegrasConfig) {
       folgas_sabado_por_tecnico: regras.folgasSabadoPorTecnico,
       folgas_domingo_por_tecnico: regras.folgasDomingoPorTecnico,
       min_trabalhando_fim_semana: regras.minTrabalhandoFimSemana,
-      max_dias_consecutivos: regras.maxDiasConsecutivos,
+      max_dias_consecutivos:MAX_DIAS_CONSECUTIVOS,
       folga_apenas_fds: regras.folgaApenasFds
     }, { onConflict: 'user_id' });
 
