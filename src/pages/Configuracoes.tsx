@@ -1,6 +1,6 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowLeft, Pencil, Plus, Trash2, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Switch } from "@/components/ui/switch";
@@ -21,20 +21,29 @@ import { toast } from "sonner";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { DialogTecnico } from "@/components/dialog-tecnico";
 import { useTecnicos } from "@/hooks/use-tecnicos";
-import { getRegras, saveRegras } from "@/lib/storage";
-import { RegrasConfig, Tecnico } from "@/lib/types";
+import { useRegras } from "@/hooks/use-regras";
+import { Tecnico, RegrasConfig } from "@/lib/types";
 
 const Configuracoes = () => {
-  const { tecnicos, upsert, remove } = useTecnicos();
+  const { tecnicos, upsert, remove, isLoading: loadingTecs } = useTecnicos();
+  const { regras: regrasDb, salvarRegras, isLoading: loadingRegras } = useRegras();
+  
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editando, setEditando] = useState<Tecnico | null>(null);
   const [removendo, setRemovendo] = useState<Tecnico | null>(null);
-  const [regras, setRegras] = useState<RegrasConfig>(() => getRegras());
+  const [regrasLocal, setRegrasLocal] = useState<RegrasConfig | null>(null);
 
-  const salvarRegras = () => {
-    saveRegras(regras);
-    toast.success("Regras salvas");
-  };
+  useEffect(() => {
+    if (regrasDb) setRegrasLocal(regrasDb);
+  }, [regrasDb]);
+
+  if (loadingTecs || loadingRegras || !regrasLocal) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -127,25 +136,25 @@ const Configuracoes = () => {
           <TabsContent value="regras" className="mt-6 max-w-md space-y-4">
             <RegraInput
               label="Folgas obrigatórias por sábado por técnico"
-              value={regras.folgasSabadoPorTecnico}
-              onChange={(v) => setRegras({ ...regras, folgasSabadoPorTecnico: v })}
+              value={regrasLocal.folgasSabadoPorTecnico}
+              onChange={(v) => setRegrasLocal({ ...regrasLocal, folgasSabadoPorTecnico: v })}
             />
             <RegraInput
               label="Folgas obrigatórias por domingo por técnico"
-              value={regras.folgasDomingoPorTecnico}
-              onChange={(v) => setRegras({ ...regras, folgasDomingoPorTecnico: v })}
+              value={regrasLocal.folgasDomingoPorTecnico}
+              onChange={(v) => setRegrasLocal({ ...regrasLocal, folgasDomingoPorTecnico: v })}
             />
             <RegraInput
               label="Mínimo de técnicos trabalhando em fim de semana"
-              value={regras.minTrabalhandoFimSemana}
-              onChange={(v) => setRegras({ ...regras, minTrabalhandoFimSemana: v })}
+              value={regrasLocal.minTrabalhandoFimSemana}
+              onChange={(v) => setRegrasLocal({ ...regrasLocal, minTrabalhandoFimSemana: v })}
             />
             <RegraInput
               label="Máximo de dias consecutivos trabalhados"
-              value={regras.maxDiasConsecutivos}
-              onChange={(v) => setRegras({ ...regras, maxDiasConsecutivos: v })}
+              value={regrasLocal.maxDiasConsecutivos}
+              onChange={(v) => setRegrasLocal({ ...regrasLocal, maxDiasConsecutivos: v })}
             />
-            <Button onClick={salvarRegras}>Salvar regras</Button>
+            <Button onClick={() => salvarRegras(regrasLocal)}>Salvar regras</Button>
           </TabsContent>
 
           <TabsContent value="sobre" className="mt-6 max-w-2xl space-y-4 text-sm">
@@ -160,7 +169,7 @@ const Configuracoes = () => {
             </div>
             <div>
               <h2 className="font-medium">Versão</h2>
-              <p className="mt-1 text-muted-foreground">1.0.0 · Persistência local</p>
+              <p className="mt-1 text-muted-foreground">2.0.0 · Persistência via Supabase</p>
             </div>
           </TabsContent>
         </Tabs>

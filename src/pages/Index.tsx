@@ -8,6 +8,7 @@ import {
   Settings,
   Sparkles,
   CalendarOff,
+  Loader2,
 } from "lucide-react";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { NavegacaoMes } from "@/components/navegacao-mes";
@@ -18,12 +19,12 @@ import { BannerAlertas } from "@/components/banner-alertas";
 import { DialogGerar } from "@/components/dialog-gerar";
 import { useEscala } from "@/hooks/use-escala";
 import { useTecnicos } from "@/hooks/use-tecnicos";
+import { useRegras } from "@/hooks/use-regras";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
-import { getRegras } from "@/lib/storage";
 import { gerarEscala } from "@/lib/gerador-escala";
 import { validarEscala, maiorSequencia } from "@/lib/validador";
 import { exportarEscalaExcel } from "@/lib/export-excel";
-import { EscalaMensal } from "@/lib/types";
+import { EscalaMensal, REGRAS_PADRAO } from "@/lib/types";
 
 const NOMES_MES = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -36,9 +37,9 @@ const Index = () => {
   const ano = parseInt(params.get("ano") || String(hoje.getFullYear()), 10);
   const mes = parseInt(params.get("mes") || String(hoje.getMonth() + 1), 10);
 
-  const { tecnicos } = useTecnicos();
-  const { escala, substituirEscala, atualizarCelula } = useEscala(ano, mes);
-  const regras = useMemo(() => getRegras(), []);
+  const { tecnicos, isLoading: loadingTecs } = useTecnicos();
+  const { escala, substituirEscala, atualizarCelula, isLoading: loadingEscala } = useEscala(ano, mes);
+  const { regras = REGRAS_PADRAO, isLoading: loadingRegras } = useRegras();
 
   const [dialogGerarOpen, setDialogGerarOpen] = useState(false);
   const [tecSelecionado, setTecSelecionado] = useState<string | null>(null);
@@ -111,6 +112,8 @@ const Index = () => {
 
   const tecObj = tecnicos.find((t) => t.id === tecSelecionado) ?? null;
 
+  const isLoading = loadingTecs || loadingEscala || loadingRegras;
+
   return (
     <div className="min-h-screen bg-background">
       {/* Header */}
@@ -134,12 +137,12 @@ const Index = () => {
       <main className="mx-auto max-w-[1400px] px-4 py-6 md:px-6 md:py-8 space-y-6">
         {/* Action bar */}
         <div className="flex flex-wrap items-center gap-2">
-          <Button onClick={() => setDialogGerarOpen(true)} className="gap-2">
+          <Button onClick={() => setDialogGerarOpen(true)} className="gap-2" disabled={isLoading}>
             <Sparkles className="h-4 w-4" />
             <span className="hidden sm:inline">Gerar escala automática</span>
             <span className="sm:hidden">Gerar</span>
           </Button>
-          <Button variant="outline" onClick={exportar} className="gap-2">
+          <Button variant="outline" onClick={exportar} className="gap-2" disabled={isLoading || !escala}>
             <Download className="h-4 w-4" />
             <span className="hidden sm:inline">Exportar Excel</span>
           </Button>
@@ -153,7 +156,11 @@ const Index = () => {
           </div>
         </div>
 
-        {!escala ? (
+        {isLoading ? (
+          <div className="flex h-64 items-center justify-center">
+            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          </div>
+        ) : !escala ? (
           <EmptyState ano={ano} mes={mes} onGerar={() => setDialogGerarOpen(true)} />
         ) : (
           <>
