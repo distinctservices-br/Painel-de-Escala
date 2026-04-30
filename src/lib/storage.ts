@@ -15,7 +15,7 @@ export async function getTecnicos(): Promise<Tecnico[]> {
   return data.map(t => ({
     id: t.id,
     nome: t.nome,
-    horario_padrao: t.horario_padrao,
+    horarioPadrao: t.horario_padrao,
     hubs: t.hubs,
     ativo: t.ativo
   }));
@@ -127,7 +127,7 @@ export async function saveRegras(regras: RegrasConfig) {
       folgas_sabado_por_tecnico: regras.folgasSabadoPorTecnico,
       folgas_domingo_por_tecnico: regras.folgasDomingoPorTecnico,
       min_trabalhando_fim_semana: regras.minTrabalhandoFimSemana,
-      max_dias_consecutivos:MAX_DIAS_CONSECUTIVOS,
+      max_dias_consecutivos: regras.maxDiasConsecutivos,
       folga_apenas_fds: regras.folgaApenasFds
     }, { onConflict: 'user_id' });
 
