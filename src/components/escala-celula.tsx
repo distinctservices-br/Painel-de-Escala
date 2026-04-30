@@ -6,6 +6,8 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import { useRegras } from "@/hooks/use-regras";
+import { REGRAS_PADRAO } from "@/lib/types";
 
 const STATUS_LABEL: Record<StatusDia, string> = {
   trabalho: "Trabalho",
@@ -21,13 +23,18 @@ const STATUS_GLYPH: Record<StatusDia, string> = {
   exaustao: "E",
 };
 
-function ciclar(status: StatusDia, isFds: boolean): StatusDia {
+function ciclar(status: StatusDia, isFds: boolean, folgaApenasFds: boolean): StatusDia {
   if (isFds) {
-    // Fim de semana: trabalho/plantao -> folga -> plantao
     if (status === "folga") return "plantao";
     return "folga";
   }
-  // Dias úteis: trabalho -> folga -> exaustao -> trabalho
+  
+  // Dias úteis
+  if (folgaApenasFds) {
+    // Se folga apenas no FDS, cicla apenas entre trabalho e exaustão
+    return status === "trabalho" ? "exaustao" : "trabalho";
+  }
+  
   if (status === "trabalho") return "folga";
   if (status === "folga") return "exaustao";
   return "trabalho";
@@ -48,7 +55,12 @@ export function EscalaCelula({
   isProblema?: boolean;
   onChange: (patch: Partial<CelulaEscala>) => void;
 }) {
+  const { regras = REGRAS_PADRAO } = useRegras();
   const status = celula.status;
+  
+  // Verifica se é uma folga inválida em dia útil
+  const isFolgaInvalida = !isWeekend && status === "folga" && regras.folgaApenasFds;
+
   const baseClasses = cn(
     "relative h-9 w-9 select-none cursor-pointer transition-colors duration-150 outline-none",
     "border-r border-b border-border last:border-r-0",
@@ -59,7 +71,8 @@ export function EscalaCelula({
     status === "folga" && "bg-status-folga-bg text-status-folga-fg",
     status === "plantao" && "bg-status-plantao-bg text-status-plantao-fg",
     status === "exaustao" && "bg-status-exaustao-bg text-status-exaustao-fg",
-    isProblema && "ring-2 ring-destructive ring-inset z-10"
+    isProblema && "ring-2 ring-destructive ring-inset z-10",
+    isFolgaInvalida && "ring-2 ring-red-500 ring-inset z-10"
   );
 
   const ariaLabel = `${tecnico.nome}, dia ${dia}, ${STATUS_LABEL[status]}${
@@ -67,8 +80,12 @@ export function EscalaCelula({
   }`;
 
   const handleClick = () => {
-    onChange({ status: ciclar(status, isWeekend), hub: celula.hub });
+    onChange({ status: ciclar(status, isWeekend, regras.folgaApenasFds), hub: celula.hub });
   };
+
+  const title = isFolgaInvalida 
+    ? "Folgas são permitidas apenas nos fins de semana"
+    : `${STATUS_LABEL[status]}${celula.hub ? ` — ${celula.hub}` : ""}`;
 
   return (
     <ContextMenu>
@@ -79,15 +96,17 @@ export function EscalaCelula({
           aria-label={ariaLabel}
           onClick={handleClick}
           className={baseClasses}
-          title={`${STATUS_LABEL[status]}${celula.hub ? ` — ${celula.hub}` : ""}`}
+          title={title}
         >
           {STATUS_GLYPH[status]}
         </button>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-52">
-        <ContextMenuItem onSelect={() => onChange({ status: "folga" })}>
-          Marcar folga
-        </ContextMenuItem>
+        {(!regras.folgaApenasFds || isWeekend) && (
+          <ContextMenuItem onSelect={() => onChange({ status: "folga" })}>
+            Marcar folga
+          </ContextMenuItem>
+        )}
         <ContextMenuItem onSelect={() => onChange({ status: "plantao" })}>
           Marcar plantão
         </ContextMenuItem>

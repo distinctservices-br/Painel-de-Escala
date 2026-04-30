@@ -35,8 +35,12 @@ export function EscalaTabela({
   const problemaSet = useMemo(() => {
     const s = new Set<string>();
     for (const i of issues) {
-      if (i.tipo === "cobertura" && i.diaRelacionado) {
-        for (const t of ativos) s.add(`${t.id}:${i.diaRelacionado}`);
+      if ((i.tipo === "cobertura" || i.tipo === "folga-dia-util") && i.diaRelacionado) {
+        if (i.tipo === "cobertura") {
+          for (const t of ativos) s.add(`${t.id}:${i.diaRelacionado}`);
+        } else if (i.tecnicoRelacionado) {
+          s.add(`${i.tecnicoRelacionado}:${i.diaRelacionado}`);
+        }
       }
       if (i.tipo === "sequencia" && i.tecnicoRelacionado) {
         s.add(`${i.tecnicoRelacionado}:seq`);

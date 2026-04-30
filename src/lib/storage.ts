@@ -108,7 +108,8 @@ export async function getRegras(): Promise<RegrasConfig> {
     folgasSabadoPorTecnico: data.folgas_sabado_por_tecnico,
     folgasDomingoPorTecnico: data.folgas_domingo_por_tecnico,
     minTrabalhandoFimSemana: data.min_trabalhando_fim_semana,
-    maxDiasConsecutivos: data.max_dias_consecutivos
+    maxDiasConsecutivos: data.max_dias_consecutivos,
+    folgaApenasFds: data.folga_apenas_fds ?? true
   };
 }
 
@@ -123,7 +124,8 @@ export async function saveRegras(regras: RegrasConfig) {
       folgas_sabado_por_tecnico: regras.folgasSabadoPorTecnico,
       folgas_domingo_por_tecnico: regras.folgasDomingoPorTecnico,
       min_trabalhando_fim_semana: regras.minTrabalhandoFimSemana,
-      max_dias_consecutivos: regras.maxDiasConsecutivos
+      max_dias_consecutivos: regras.maxDiasConsecutivos,
+      folga_apenas_fds: regras.folgaApenasFds
     }, { onConflict: 'user_id' });
 
   if (error) throw error;

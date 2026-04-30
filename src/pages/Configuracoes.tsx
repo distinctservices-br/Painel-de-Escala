@@ -133,28 +133,44 @@ const Configuracoes = () => {
             </div>
           </TabsContent>
 
-          <TabsContent value="regras" className="mt-6 max-w-md space-y-4">
-            <RegraInput
-              label="Folgas obrigatórias por sábado por técnico"
-              value={regrasLocal.folgasSabadoPorTecnico}
-              onChange={(v) => setRegrasLocal({ ...regrasLocal, folgasSabadoPorTecnico: v })}
-            />
-            <RegraInput
-              label="Folgas obrigatórias por domingo por técnico"
-              value={regrasLocal.folgasDomingoPorTecnico}
-              onChange={(v) => setRegrasLocal({ ...regrasLocal, folgasDomingoPorTecnico: v })}
-            />
-            <RegraInput
-              label="Mínimo de técnicos trabalhando em fim de semana"
-              value={regrasLocal.minTrabalhandoFimSemana}
-              onChange={(v) => setRegrasLocal({ ...regrasLocal, minTrabalhandoFimSemana: v })}
-            />
-            <RegraInput
-              label="Máximo de dias consecutivos trabalhados"
-              value={regrasLocal.maxDiasConsecutivos}
-              onChange={(v) => setRegrasLocal({ ...regrasLocal, maxDiasConsecutivos: v })}
-            />
-            <Button onClick={() => salvarRegras(regrasLocal)}>Salvar regras</Button>
+          <TabsContent value="regras" className="mt-6 max-w-md space-y-6">
+            <div className="space-y-4">
+              <RegraInput
+                label="Folgas obrigatórias por sábado por técnico"
+                value={regrasLocal.folgasSabadoPorTecnico}
+                onChange={(v) => setRegrasLocal({ ...regrasLocal, folgasSabadoPorTecnico: v })}
+              />
+              <RegraInput
+                label="Folgas obrigatórias por domingo por técnico"
+                value={regrasLocal.folgasDomingoPorTecnico}
+                onChange={(v) => setRegrasLocal({ ...regrasLocal, folgasDomingoPorTecnico: v })}
+              />
+              <RegraInput
+                label="Mínimo de técnicos trabalhando em fim de semana"
+                value={regrasLocal.minTrabalhandoFimSemana}
+                onChange={(v) => setRegrasLocal({ ...regrasLocal, minTrabalhandoFimSemana: v })}
+              />
+              <RegraInput
+                label="Máximo de dias consecutivos trabalhados"
+                value={regrasLocal.maxDiasConsecutivos}
+                onChange={(v) => setRegrasLocal({ ...regrasLocal, maxDiasConsecutivos: v })}
+              />
+              
+              <div className="flex items-center justify-between pt-2">
+                <div className="space-y-0.5">
+                  <Label className="text-sm font-medium">Folgas apenas nos fins de semana</Label>
+                  <p className="text-xs text-muted-foreground">
+                    Técnicos trabalham sempre de segunda a sexta. Folgas apenas aos sábados e domingos.
+                  </p>
+                </div>
+                <Switch
+                  checked={regrasLocal.folgaApenasFds}
+                  onCheckedChange={(v) => setRegrasLocal({ ...regrasLocal, folgaApenasFds: v })}
+                />
+              </div>
+            </div>
+            
+            <Button onClick={() => salvarRegras(regrasLocal)} className="w-full">Salvar regras</Button>
           </TabsContent>
 
           <TabsContent value="sobre" className="mt-6 max-w-2xl space-y-4 text-sm">
@@ -169,7 +185,7 @@ const Configuracoes = () => {
             </div>
             <div>
               <h2 className="font-medium">Versão</h2>
-              <p className="mt-1 text-muted-foreground">2.0.0 · Persistência via Supabase</p>
+              <p className="mt-1 text-muted-foreground">2.1.0 · Restrição de folgas em dias úteis</p>
             </div>
           </TabsContent>
         </Tabs>

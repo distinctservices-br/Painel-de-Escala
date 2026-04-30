@@ -1,7 +1,7 @@
 import { EscalaMensal, RegrasConfig, Tecnico } from "./types";
 
 export type ValidationIssue = {
-  tipo: "cobertura" | "folgas-sabado" | "folgas-domingo" | "sequencia";
+  tipo: "cobertura" | "folgas-sabado" | "folgas-domingo" | "sequencia" | "folga-dia-util";
   severidade: "erro" | "aviso";
   mensagem: string;
   diaRelacionado?: number;
@@ -33,8 +33,11 @@ export function validarEscala(
 
   const sabados: number[] = [];
   const domingos: number[] = [];
+  const diasComWd: { dia: number; wd: number }[] = [];
+  
   for (let d = 1; d <= nd; d++) {
     const wd = weekdayMon0(escala.ano, escala.mes, d);
+    diasComWd.push({ dia: d, wd });
     if (wd === 5) sabados.push(d);
     if (wd === 6) domingos.push(d);
   }
@@ -56,7 +59,7 @@ export function validarEscala(
     }
   }
 
-  // 2. Folgas por técnico
+  // 2. Folgas por técnico e Folga em dia útil
   for (const tec of ativos) {
     const fSab = sabados.filter(
       (d) => escala.celulas[`${tec.id}:${d}`]?.status === "folga"
@@ -64,6 +67,7 @@ export function validarEscala(
     const fDom = domingos.filter(
       (d) => escala.celulas[`${tec.id}:${d}`]?.status === "folga"
     ).length;
+    
     if (sabados.length > 0 && fSab !== regras.folgasSabadoPorTecnico) {
       issues.push({
         tipo: "folgas-sabado",
@@ -79,6 +83,24 @@ export function validarEscala(
         tecnicoRelacionado: tec.id,
         mensagem: `${tec.nome}: ${fDom} folgas em domingos (esperado ${regras.folgasDomingoPorTecnico})`,
       });
+    }
+
+    // Regra: sem folgas em dias úteis se a regra estiver ativa
+    if (regras.folgaApenasFds) {
+      for (const { dia, wd } of diasComWd) {
+        if (wd < 5) {
+          const celula = escala.celulas[`${tec.id}:${dia}`];
+          if (celula?.status === 'folga') {
+            issues.push({
+              tipo: 'folga-dia-util',
+              severidade: 'erro',
+              mensagem: `${tec.nome}: folga em dia útil (${dia}/${escala.mes}) — dias úteis devem ser trabalhados`,
+              diaRelacionado: dia,
+              tecnicoRelacionado: tec.id,
+            });
+          }
+        }
+      }
     }
 
     // 3. Sequência

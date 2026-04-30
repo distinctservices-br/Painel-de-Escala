@@ -26,6 +26,7 @@ export type RegrasConfig = {
   folgasDomingoPorTecnico: number;
   minTrabalhandoFimSemana: number;
   maxDiasConsecutivos: number;
+  folgaApenasFds: boolean;
 };
 
 export const REGRAS_PADRAO: RegrasConfig = {
@@ -33,6 +34,7 @@ export const REGRAS_PADRAO: RegrasConfig = {
   folgasDomingoPorTecnico: 2,
   minTrabalhandoFimSemana: 2,
   maxDiasConsecutivos: 6,
+  folgaApenasFds: true,
 };
 
 export const TECNICOS_INICIAIS: Tecnico[] = [
