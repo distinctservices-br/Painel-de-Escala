@@ -4,29 +4,39 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { Mail } from "lucide-react";
+import { LogIn, UserPlus, Loader2 } from "lucide-react";
 
 const Login = () => {
   const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [isSignUp, setIsSignUp] = useState(false);
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handleAuth = async (e: React.FormEvent) => {
     e.preventDefault();
     setLoading(true);
-    
-    const { error } = await supabase.auth.signInWithOtp({
-      email,
-      options: {
-        emailRedirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
 
-    if (error) {
-      toast.error("Erro ao enviar link", { description: error.message });
-    } else {
-      toast.success("Link enviado!", { description: "Verifique sua caixa de entrada." });
+    try {
+      if (isSignUp) {
+        const { error } = await supabase.auth.signUp({
+          email,
+          password,
+        });
+        if (error) throw error;
+        toast.success("Conta criada!", { description: "Verifique seu e-mail para confirmar o cadastro." });
+      } else {
+        const { error } = await supabase.auth.signInWithPassword({
+          email,
+          password,
+        });
+        if (error) throw error;
+        toast.success("Bem-vindo de volta!");
+      }
+    } catch (error: any) {
+      toast.error("Erro na autenticação", { description: error.message });
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
   };
 
   return (
@@ -36,10 +46,17 @@ const Login = () => {
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground text-xl font-bold">
             6
           </div>
-          <h1 className="text-2xl font-semibold tracking-tight">Escala 6x1</h1>
-          <p className="text-sm text-muted-foreground">Entre com seu email para acessar o painel</p>
+          <h1 className="text-2xl font-semibold tracking-tight">
+            {isSignUp ? "Criar conta" : "Escala 6x1"}
+          </h1>
+          <p className="text-sm text-muted-foreground">
+            {isSignUp 
+              ? "Preencha os dados para começar" 
+              : "Entre com suas credenciais para acessar"}
+          </p>
         </div>
-        <form onSubmit={handleLogin} className="space-y-4">
+
+        <form onSubmit={handleAuth} className="space-y-4">
           <div className="space-y-2">
             <Label htmlFor="email">Email</Label>
             <Input
@@ -49,13 +66,45 @@ const Login = () => {
               required
               value={email}
               onChange={(e) => setEmail(e.target.value)}
+              disabled={loading}
+            />
+          </div>
+          <div className="space-y-2">
+            <Label htmlFor="password">Senha</Label>
+            <Input
+              id="password"
+              type="password"
+              placeholder="••••••••"
+              required
+              value={password}
+              onChange={(e) => setPassword(e.target.value)}
+              disabled={loading}
             />
           </div>
           <Button type="submit" className="w-full gap-2" disabled={loading}>
-            <Mail className="h-4 w-4" />
-            {loading ? "Enviando..." : "Enviar link de acesso"}
+            {loading ? (
+              <Loader2 className="h-4 w-4 animate-spin" />
+            ) : isSignUp ? (
+              <UserPlus className="h-4 w-4" />
+            ) : (
+              <LogIn className="h-4 w-4" />
+            )}
+            {loading ? "Processando..." : isSignUp ? "Cadastrar" : "Entrar"}
           </Button>
         </form>
+
+        <div className="text-center">
+          <button
+            type="button"
+            onClick={() => setIsSignUp(!isSignUp)}
+            className="text-sm text-primary hover:underline"
+            disabled={loading}
+          >
+            {isSignUp 
+              ? "Já tem uma conta? Entre aqui" 
+              : "Não tem uma conta? Cadastre-se"}
+          </button>
+        </div>
       </div>
     </div>
   );
