@@ -1,68 +1,130 @@
-// Camada de persistência isolada — trocar por Supabase futuramente
-// significa reimplementar SOMENTE este arquivo.
-import {
-  EscalaMensal,
-  RegrasConfig,
-  REGRAS_PADRAO,
-  Tecnico,
-  TECNICOS_INICIAIS,
-} from "./types";
+import { supabase } from "./supabase";
+import { EscalaMensal, RegrasConfig, Tecnico, REGRAS_PADRAO } from "./types";
 
-const K_TECNICOS = "escala6x1:tecnicos";
-const K_REGRAS = "escala6x1:regras";
-const K_ESCALA = (ano: number, mes: number) => `escala6x1:escala:${ano}-${mes}`;
+export async function getTecnicos(): Promise<Tecnico[]> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return [];
 
-function read<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(key);
-    if (!raw) return fallback;
-    return JSON.parse(raw) as T;
-  } catch {
-    return fallback;
+  const { data, error } = await supabase
+    .from('tecnicos')
+    .select('*')
+    .eq('user_id', user.id)
+    .order('ordem', { ascending: true });
+
+  if (error) throw error;
+  return data.map(t => ({
+    id: t.id,
+    nome: t.nome,
+    horarioPadrao: t.horario_padrao,
+    hubs: t.hubs,
+    ativo: t.ativo
+  }));
+}
+
+export async function saveTecnico(tecnico: Partial<Tecnico> & { id?: string }) {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Não autenticado");
+
+  const payload = {
+    user_id: user.id,
+    nome: tecnico.nome,
+    horario_padrao: tecnico.horarioPadrao,
+    hubs: tecnico.hubs,
+    ativo: tecnico.ativo,
+  };
+
+  if (tecnico.id && tecnico.id.length > 20) { // UUID check
+    const { error } = await supabase
+      .from('tecnicos')
+      .update(payload)
+      .eq('id', tecnico.id);
+    if (error) throw error;
+  } else {
+    const { error } = await supabase
+      .from('tecnicos')
+      .insert([payload]);
+    if (error) throw error;
   }
 }
 
-function write(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    /* quota / privacy mode */
-  }
+export async function deleteTecnico(id: string) {
+  const { error } = await supabase.from('tecnicos').delete().eq('id', id);
+  if (error) throw error;
 }
 
-export function getTecnicos(): Tecnico[] {
-  const stored = read<Tecnico[] | null>(K_TECNICOS, null);
-  if (!stored || !Array.isArray(stored) || stored.length === 0) {
-    write(K_TECNICOS, TECNICOS_INICIAIS);
-    return TECNICOS_INICIAIS;
-  }
-  return stored;
+export async function getEscala(ano: number, mes: number): Promise<EscalaMensal | null> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return null;
+
+  const { data, error } = await supabase
+    .from('escalas_mensais')
+    .select('*')
+    .eq('user_id', user.id)
+    .eq('ano', ano)
+    .eq('mes', mes)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) return null;
+
+  return {
+    ano: data.ano,
+    mes: data.mes,
+    celulas: data.celulas
+  };
 }
 
-export function saveTecnicos(tecnicos: Tecnico[]) {
-  write(K_TECNICOS, tecnicos);
+export async function saveEscala(escala: EscalaMensal) {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Não autenticado");
+
+  const { error } = await supabase
+    .from('escalas_mensais')
+    .upsert({
+      user_id: user.id,
+      ano: escala.ano,
+      mes: escala.mes,
+      celulas: escala.celulas,
+      gerado_em: new Date().toISOString()
+    }, { onConflict: 'user_id,ano,mes' });
+
+  if (error) throw error;
 }
 
-export function getRegras(): RegrasConfig {
-  return read<RegrasConfig>(K_REGRAS, REGRAS_PADRAO);
+export async function getRegras(): Promise<RegrasConfig> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return REGRAS_PADRAO;
+
+  const { data, error } = await supabase
+    .from('regras_config')
+    .select('*')
+    .eq('user_id', user.id)
+    .maybeSingle();
+
+  if (error) throw error;
+  if (!data) return REGRAS_PADRAO;
+
+  return {
+    folgasSabadoPorTecnico: data.folgas_sabado_por_tecnico,
+    folgasDomingoPorTecnico: data.folgas_domingo_por_tecnico,
+    minTrabalhandoFimSemana: data.min_trabalhando_fim_semana,
+    maxDiasConsecutivos: data.max_dias_consecutivos
+  };
 }
 
-export function saveRegras(regras: RegrasConfig) {
-  write(K_REGRAS, regras);
-}
+export async function saveRegras(regras: RegrasConfig) {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Não autenticado");
 
-export function getEscala(ano: number, mes: number): EscalaMensal | null {
-  return read<EscalaMensal | null>(K_ESCALA(ano, mes), null);
-}
+  const { error } = await supabase
+    .from('regras_config')
+    .upsert({
+      user_id: user.id,
+      folgas_sabado_por_tecnico: regras.folgasSabadoPorTecnico,
+      folgas_domingo_por_tecnico: regras.folgasDomingoPorTecnico,
+      min_trabalhando_fim_semana: regras.minTrabalhandoFimSemana,
+      max_dias_consecutivos: regras.maxDiasConsecutivos
+    }, { onConflict: 'user_id' });
 
-export function saveEscala(escala: EscalaMensal) {
-  write(K_ESCALA(escala.ano, escala.mes), escala);
-}
-
-export function deleteEscala(ano: number, mes: number) {
-  try {
-    localStorage.removeItem(K_ESCALA(ano, mes));
-  } catch {
-    /* noop */
-  }
+  if (error) throw error;
 }

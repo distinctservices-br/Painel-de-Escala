@@ -1,37 +1,40 @@
-import { useCallback, useEffect, useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { Tecnico } from "@/lib/types";
-import { getTecnicos, saveTecnicos } from "@/lib/storage";
+import { getTecnicos, saveTecnico, deleteTecnico } from "@/lib/storage";
+import { toast } from "sonner";
 
 export function useTecnicos() {
-  const [tecnicos, setTecnicos] = useState<Tecnico[]>(() => getTecnicos());
+  const queryClient = useQueryClient();
 
-  useEffect(() => {
-    const onStorage = () => setTecnicos(getTecnicos());
-    window.addEventListener("storage", onStorage);
-    return () => window.removeEventListener("storage", onStorage);
-  }, []);
+  const { data: tecnicos = [], isLoading } = useQuery({
+    queryKey: ["tecnicos"],
+    queryFn: getTecnicos,
+  });
 
-  const upsert = useCallback((t: Tecnico) => {
-    setTecnicos((prev) => {
-      const exists = prev.some((p) => p.id === t.id);
-      const next = exists ? prev.map((p) => (p.id === t.id ? t : p)) : [...prev, t];
-      saveTecnicos(next);
-      return next;
-    });
-  }, []);
+  const upsertMutation = useMutation({
+    mutationFn: saveTecnico,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["tecnicos"] });
+    },
+    onError: (error: any) => {
+      toast.error("Erro ao salvar técnico", { description: error.message });
+    }
+  });
 
-  const remove = useCallback((id: string) => {
-    setTecnicos((prev) => {
-      const next = prev.filter((p) => p.id !== id);
-      saveTecnicos(next);
-      return next;
-    });
-  }, []);
+  const removeMutation = useMutation({
+    mutationFn: deleteTecnico,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["tecnicos"] });
+    },
+    onError: (error: any) => {
+      toast.error("Erro ao remover técnico", { description: error.message });
+    }
+  });
 
-  const replaceAll = useCallback((arr: Tecnico[]) => {
-    saveTecnicos(arr);
-    setTecnicos(arr);
-  }, []);
-
-  return { tecnicos, upsert, remove, replaceAll };
+  return { 
+    tecnicos, 
+    isLoading,
+    upsert: upsertMutation.mutate, 
+    remove: removeMutation.mutate 
+  };
 }

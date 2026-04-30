@@ -1,38 +1,41 @@
-import { useCallback, useEffect, useState } from "react";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { EscalaMensal, CelulaEscala } from "@/lib/types";
 import { getEscala, saveEscala } from "@/lib/storage";
+import { toast } from "sonner";
 
 export function useEscala(ano: number, mes: number) {
-  const [escala, setEscala] = useState<EscalaMensal | null>(() =>
-    getEscala(ano, mes)
-  );
+  const queryClient = useQueryClient();
 
-  useEffect(() => {
-    setEscala(getEscala(ano, mes));
-  }, [ano, mes]);
+  const { data: escala = null, isLoading } = useQuery({
+    queryKey: ["escala", ano, mes],
+    queryFn: () => getEscala(ano, mes),
+  });
 
-  const substituirEscala = useCallback((nova: EscalaMensal) => {
-    saveEscala(nova);
-    setEscala(nova);
-  }, []);
-
-  const atualizarCelula = useCallback(
-    (tecId: string, dia: number, patch: Partial<CelulaEscala>) => {
-      setEscala((prev) => {
-        const base: EscalaMensal =
-          prev ?? { ano, mes, celulas: {} };
-        const key = `${tecId}:${dia}`;
-        const atual = base.celulas[key] ?? { status: "trabalho" };
-        const nova: EscalaMensal = {
-          ...base,
-          celulas: { ...base.celulas, [key]: { ...atual, ...patch } },
-        };
-        saveEscala(nova);
-        return nova;
-      });
+  const saveMutation = useMutation({
+    mutationFn: saveEscala,
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ["escala", ano, mes] });
     },
-    [ano, mes]
-  );
+    onError: (error: any) => {
+      toast.error("Erro ao salvar escala", { description: error.message });
+    }
+  });
 
-  return { escala, substituirEscala, atualizarCelula, setEscala };
+  const atualizarCelula = (tecId: string, dia: number, patch: Partial<CelulaEscala>) => {
+    if (!escala) return;
+    const key = `${tecId}:${dia}`;
+    const atual = escala.celulas[key] ?? { status: "trabalho" };
+    const nova: EscalaMensal = {
+      ...escala,
+      celulas: { ...escala.celulas, [key]: { ...atual, ...patch } },
+    };
+    saveMutation.mutate(nova);
+  };
+
+  return { 
+    escala, 
+    isLoading,
+    substituirEscala: saveMutation.mutate, 
+    atualizarCelula 
+  };
 }
