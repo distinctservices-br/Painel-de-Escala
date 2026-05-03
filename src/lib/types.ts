@@ -19,6 +19,8 @@ export type EscalaMensal = {
   ano: number;
   mes: number;
   celulas: Record<string, CelulaEscala>;
+  // streak que cada técnico traz para este mês (dias trabalhados no final do mês anterior)
+  streakEntrada?: Record<string, number>;
 };
 
 export type RegrasConfig = {

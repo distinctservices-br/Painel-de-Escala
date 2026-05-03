@@ -25,6 +25,7 @@ import { gerarEscala } from "@/lib/gerador-escala";
 import { validarEscala, maiorSequencia } from "@/lib/validador";
 import { exportarEscalaExcel } from "@/lib/export-excel";
 import { EscalaMensal, REGRAS_PADRAO } from "@/lib/types";
+import { getEscalaAnterior } from "@/lib/storage";
 
 const NOMES_MES = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
@@ -72,18 +73,22 @@ const Index = () => {
     [escala, tecnicos, regras]
   );
 
-  const executarGeracao = () => {
+  const executarGeracao = async () => {
     try {
       const anterior = escala;
-      const nova = gerarEscala(ano, mes, tecnicos, regras);
+      const escalaMesAnterior = await getEscalaAnterior(ano, mes);
+      const nova = gerarEscala(ano, mes, tecnicos, regras, escalaMesAnterior);
       substituirEscala(nova);
+      
       let maxSeq = 0;
       for (const t of tecnicos.filter((x) => x.ativo)) {
         const s = maiorSequencia(nova, t.id);
         if (s > maxSeq) maxSeq = s;
       }
+      
       const folgasSab = tecnicos.filter((t) => t.ativo).length * regras.folgasSabadoPorTecnico;
       const folgasDom = tecnicos.filter((t) => t.ativo).length * regras.folgasDomingoPorTecnico;
+      
       toast.success("Escala gerada", {
         description: `${folgasSab} folgas em sábados, ${folgasDom} em domingos, sequência máxima de ${maxSeq} dias`,
         action: anterior

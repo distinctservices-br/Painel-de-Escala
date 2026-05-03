@@ -28,106 +28,83 @@ export function validarEscala(
   regras: RegrasConfig
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
-  const ativos = tecnicos.filter((t) => t.ativo);
-  const nd = diasNoMes(escala.ano, escala.mes);
+  const streakEntrada = escala.streakEntrada ?? {};
+  const ndays = diasNoMes(escala.ano, escala.mes);
 
-  const sabados: number[] = [];
-  const domingos: number[] = [];
-  const diasComWd: { dia: number; wd: number }[] = [];
-  
-  for (let d = 1; d <= nd; d++) {
+  const dias = Array.from({ length: ndays }, (_, i) => {
+    const d = i + 1;
     const wd = weekdayMon0(escala.ano, escala.mes, d);
-    diasComWd.push({ dia: d, wd });
-    if (wd === 5) sabados.push(d);
-    if (wd === 6) domingos.push(d);
-  }
+    return { dia: d, wd };
+  });
 
-  // 1. Cobertura sáb/dom
-  for (const d of [...sabados, ...domingos]) {
-    const trabalhando = ativos.filter((t) => {
-      const c = escala.celulas[`${t.id}:${d}`];
-      return c && c.status !== "folga";
-    }).length;
-    if (trabalhando < regras.minTrabalhandoFimSemana) {
-      const wd = weekdayMon0(escala.ano, escala.mes, d);
-      issues.push({
-        tipo: "cobertura",
-        severidade: "erro",
-        diaRelacionado: d,
-        mensagem: `${nomeDia(wd)} dia ${d}: apenas ${trabalhando} trabalhando (mínimo ${regras.minTrabalhandoFimSemana})`,
-      });
-    }
-  }
+  const sabados  = dias.filter(x => x.wd === 5).map(x => x.dia);
+  const domingos = dias.filter(x => x.wd === 6).map(x => x.dia);
 
-  // 2. Folgas por técnico e Folga em dia útil
-  for (const tec of ativos) {
-    const fSab = sabados.filter(
-      (d) => escala.celulas[`${tec.id}:${d}`]?.status === "folga"
-    ).length;
-    const fDom = domingos.filter(
-      (d) => escala.celulas[`${tec.id}:${d}`]?.status === "folga"
-    ).length;
-    
-    if (sabados.length > 0 && fSab !== regras.folgasSabadoPorTecnico) {
+  for (const tec of tecnicos.filter(t => t.ativo)) {
+    const sabFolgas = sabados.filter(d => escala.celulas[`${tec.id}:${d}`]?.status === "folga").length;
+    if (sabFolgas !== regras.folgasSabadoPorTecnico) {
       issues.push({
         tipo: "folgas-sabado",
         severidade: "aviso",
+        mensagem: `${tec.nome}: ${sabFolgas} sábados de folga (esperado ${regras.folgasSabadoPorTecnico})`,
         tecnicoRelacionado: tec.id,
-        mensagem: `${tec.nome}: ${fSab} folgas em sábados (esperado ${regras.folgasSabadoPorTecnico})`,
       });
     }
-    if (domingos.length > 0 && fDom !== regras.folgasDomingoPorTecnico) {
+
+    const domFolgas = domingos.filter(d => escala.celulas[`${tec.id}:${d}`]?.status === "folga").length;
+    if (domFolgas !== regras.folgasDomingoPorTecnico) {
       issues.push({
         tipo: "folgas-domingo",
         severidade: "aviso",
+        mensagem: `${tec.nome}: ${domFolgas} domingos de folga (esperado ${regras.folgasDomingoPorTecnico})`,
         tecnicoRelacionado: tec.id,
-        mensagem: `${tec.nome}: ${fDom} folgas em domingos (esperado ${regras.folgasDomingoPorTecnico})`,
       });
     }
 
-    // Regra: sem folgas em dias úteis se a regra estiver ativa
-    if (regras.folgaApenasFds) {
-      for (const { dia, wd } of diasComWd) {
-        if (wd < 5) {
-          const celula = escala.celulas[`${tec.id}:${dia}`];
-          if (celula?.status === 'folga') {
-            issues.push({
-              tipo: 'folga-dia-util',
-              severidade: 'erro',
-              mensagem: `${tec.nome}: folga em dia útil (${dia}/${escala.mes}) — dias úteis devem ser trabalhados`,
-              diaRelacionado: dia,
-              tecnicoRelacionado: tec.id,
-            });
-          }
-        }
-      }
-    }
-
-    // 3. Sequência
-    let consec = 0;
-    let maxConsec = 0;
-    let inicioPior = 1;
-    let inicioCorrente = 1;
-    for (let d = 1; d <= nd; d++) {
-      const c = escala.celulas[`${tec.id}:${d}`];
-      if (c && c.status === "folga") {
+    let consec = streakEntrada[tec.id] ?? 0;
+    let maxStreak = consec;
+    for (const { dia } of dias) {
+      const status = escala.celulas[`${tec.id}:${dia}`]?.status ?? "trabalho";
+      if (status === "folga") {
         consec = 0;
-        inicioCorrente = d + 1;
       } else {
         consec++;
-        if (consec > maxConsec) {
-          maxConsec = consec;
-          inicioPior = inicioCorrente;
-        }
+        if (consec > maxStreak) maxStreak = consec;
       }
     }
-    if (maxConsec > regras.maxDiasConsecutivos) {
+    if (maxStreak > regras.maxDiasConsecutivos) {
       issues.push({
         tipo: "sequencia",
         severidade: "erro",
+        mensagem: `${tec.nome}: trabalha ${maxStreak} dias seguidos (máximo ${regras.maxDiasConsecutivos})`,
         tecnicoRelacionado: tec.id,
-        diaRelacionado: inicioPior,
-        mensagem: `${tec.nome}: trabalha ${maxConsec} dias seguidos (máximo ${regras.maxDiasConsecutivos})`,
+      });
+    }
+
+    for (const { dia, wd } of dias) {
+      if (wd < 5 && escala.celulas[`${tec.id}:${dia}`]?.status === "folga") {
+        issues.push({
+          tipo: "folga-dia-util",
+          severidade: "erro",
+          mensagem: `${tec.nome}: folga em dia útil (dia ${dia}/${escala.mes}) — não permitido`,
+          diaRelacionado: dia,
+          tecnicoRelacionado: tec.id,
+        });
+      }
+    }
+  }
+
+  for (const { dia, wd } of dias) {
+    if (wd < 5) continue;
+    const trabalhando = tecnicos.filter(t =>
+      t.ativo && escala.celulas[`${t.id}:${dia}`]?.status !== "folga"
+    ).length;
+    if (trabalhando < regras.minTrabalhandoFimSemana) {
+      issues.push({
+        tipo: "cobertura",
+        severidade: "erro",
+        mensagem: `Dia ${dia}/${escala.mes}: apenas ${trabalhando} trabalhando (mínimo ${regras.minTrabalhandoFimSemana})`,
+        diaRelacionado: dia,
       });
     }
   }
@@ -139,9 +116,10 @@ export function maiorSequencia(
   escala: EscalaMensal,
   tecId: string
 ): number {
+  const streakEntrada = escala.streakEntrada?.[tecId] ?? 0;
   const nd = diasNoMes(escala.ano, escala.mes);
-  let consec = 0;
-  let max = 0;
+  let consec = streakEntrada;
+  let max = streakEntrada;
   for (let d = 1; d <= nd; d++) {
     const c = escala.celulas[`${tecId}:${d}`];
     if (c && c.status === "folga") consec = 0;

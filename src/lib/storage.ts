@@ -67,25 +67,44 @@ export async function getEscala(ano: number, mes: number): Promise<EscalaMensal 
   if (error) throw error;
   if (!data) return null;
 
+  const celulas = data.celulas || {};
+  const streakEntrada = celulas["__streakEntrada"] as Record<string, number> | undefined;
+  const celulasLimpas = { ...celulas };
+  delete celulasLimpas["__streakEntrada"];
+
   return {
     ano: data.ano,
     mes: data.mes,
-    celulas: data.celulas
+    celulas: celulasLimpas,
+    streakEntrada
   };
+}
+
+export async function getEscalaAnterior(
+  ano: number,
+  mes: number
+): Promise<EscalaMensal | null> {
+  const mesAnterior = mes === 1 ? 12 : mes - 1;
+  const anoAnterior = mes === 1 ? ano - 1 : ano;
+  return getEscala(anoAnterior, mesAnterior);
 }
 
 export async function saveEscala(escala: EscalaMensal) {
   const { data: { user } } = await supabase.auth.getUser();
   if (!user) throw new Error("Não autenticado");
 
-  // Garantimos a substituição total do campo 'celulas' usando upsert com onConflict
+  const celulasCopy = { ...escala.celulas };
+  if (escala.streakEntrada) {
+    celulasCopy["__streakEntrada"] = escala.streakEntrada as any;
+  }
+
   const { error } = await supabase
     .from('escalas_mensais')
     .upsert({
       user_id: user.id,
       ano: escala.ano,
       mes: escala.mes,
-      celulas: escala.celulas, // Substituição completa do objeto JSONB
+      celulas: celulasCopy,
       gerado_em: new Date().toISOString()
     }, { 
       onConflict: 'user_id,ano,mes' 
@@ -124,7 +143,7 @@ export async function saveRegras(regras: RegrasConfig) {
     .from('regras_config')
     .upsert({
       user_id: user.id,
-      folgas_sabado_por_tecnico: regras.folgasSabadoPorTecnico,
+      folgas_sabado_por_tecnico:落实regras.folgasSabadoPorTecnico,
       folgas_domingo_por_tecnico: regras.folgasDomingoPorTecnico,
       min_trabalhando_fim_semana: regras.minTrabalhandoFimSemana,
       max_dias_consecutivos: regras.maxDiasConsecutivos,
