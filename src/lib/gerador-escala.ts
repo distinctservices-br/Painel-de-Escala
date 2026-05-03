@@ -1,7 +1,11 @@
 import { Tecnico, EscalaMensal, CelulaEscala, StatusDia, RegrasConfig } from "./types";
-import { calcularStreakSaida } from "./streak-utils";
 
-// Embaralhamento pseudo-aleatório determinístico
+// Monday-based weekday: 0=Mon, 1=Tue, 2=Wed, 3=Thu, 4=Fri, 5=Sat, 6=Sun
+function getWd(ano: number, mes: number, dia: number): number {
+  const js = new Date(ano, mes - 1, dia).getDay(); // 0=Sun
+  return js === 0 ? 6 : js - 1;
+}
+
 function shuffle<T>(arr: T[], seed: number): T[] {
   const a = [...arr];
   let s = Math.abs(seed) + 1;
@@ -11,74 +15,6 @@ function shuffle<T>(arr: T[], seed: number): T[] {
     [a[i], a[j]] = [a[j], a[i]];
   }
   return a;
-}
-
-// Converte getDay() do JS (0=Dom) para dia da semana baseado em Segunda (0=Seg, 5=Sáb, 6=Dom)
-function getWeekday(ano: number, mes: number, dia: number): number {
-  const jsDay = new Date(ano, mes - 1, dia).getDay();
-  return jsDay === 0 ? 6 : jsDay - 1;
-}
-
-/**
- * Distribuição principal: atribui exatamente folgasPorTec dias de descanso para cada técnico
- * nos dias fornecidos, com no máximo (n - minTrabalhando) descansando por dia.
- */
-function distribuirFolgasComRestricaoDeSlot(
-  diasAlvo: number[],
-  tecnicos: Tecnico[],
-  folgasPorTec: number,
-  minTrabalhando: number,
-  streakEntrada: Record<string, number>,
-  maxConsecutivos: number
-): Map<number, Set<string>> | null {
-  const n = tecnicos.length;
-  const numDias = diasAlvo.length;
-  const totalFolgas = n * folgasPorTec;
-  const base = Math.floor(totalFolgas / numDias);
-  const extra = totalFolgas - base * numDias;
-  const maxPerDay = n - minTrabalhando;
-
-  if (base > maxPerDay) return null;
-
-  for (let seed = 0; seed < 10000; seed++) {
-    const shuffledIndices = shuffle(Array.from({ length: numDias }, (_, i) => i), seed);
-    const targets = new Array(numDias).fill(base);
-    for (let i = 0; i < extra; i++) targets[shuffledIndices[i]]++;
-
-    const processingOrder = Array.from({ length: numDias }, (_, i) => i)
-      .sort((a, b) => targets[b] - targets[a]);
-
-    const atribuicao = new Map<number, Set<string>>();
-    const contagem = new Map(tecnicos.map(t => [t.id, 0]));
-    let ok = true;
-
-    for (const i of processingOrder) {
-      const dia = diasAlvo[i];
-      const target = targets[i];
-
-      let disponiveis = tecnicos.filter(t => contagem.get(t.id)! < folgasPorTec);
-
-      if (disponiveis.length < target) { ok = false; break; }
-
-      // Prioriza técnicos que precisam de descanso com mais urgência:
-      disponiveis = shuffle(disponiveis, seed * 37 + i);
-      disponiveis.sort((a, b) => {
-        const urgA = (streakEntrada[a.id] ?? 0) + (diasAlvo[i] - (i > 0 ? diasAlvo[i-1] : 0));
-        const urgB = (streakEntrada[b.id] ?? 0) + (diasAlvo[i] - (i > 0 ? diasAlvo[i-1] : 0));
-        if (urgB !== urgA) return urgB - urgA;
-        return contagem.get(a.id)! - contagem.get(b.id)!;
-      });
-
-      const escolhidos = disponiveis.slice(0, target);
-      atribuicao.set(dia, new Set(escolhidos.map(t => t.id)));
-      escolhidos.forEach(t => contagem.set(t.id, contagem.get(t.id)! + 1));
-    }
-
-    if (ok && [...contagem.values()].every(c => c === folgasPorTec)) {
-      return atribuicao;
-    }
-  }
-  return null;
 }
 
 export function gerarEscala(
@@ -93,128 +29,164 @@ export function gerarEscala(
 
   const ndays = new Date(ano, mes, 0).getDate();
 
+  // Build day list
   type DiaInfo = { dia: number; wd: number };
-  const dias: DiaInfo[] = [];
-  for (let d = 1; d <= ndays; d++) {
-    dias.push({ dia: d, wd: getWeekday(ano, mes, d) });
-  }
+  const dias: DiaInfo[] = Array.from({ length: ndays }, (_, i) => ({
+    dia: i + 1,
+    wd: getWd(ano, mes, i + 1),
+  }));
 
-  const sabados  = dias.filter(x => x.wd === 5).map(x => x.dia);
-  const domingos = dias.filter(x => x.wd === 6).map(x => x.dia);
+  // Group days into weekend PAIRS: { index, sabado, domingo }
+  const sabados = dias.filter(x => x.wd === 5);
+  const domingos = dias.filter(x => x.wd === 6);
 
-  const streakEntrada: Record<string, number> = {};
-  if (escalaMesAnterior) {
-    const streakSaida = calcularStreakSaida(escalaMesAnterior, tecnicos);
-    for (const tec of tecsAtivos) {
-      streakEntrada[tec.id] = streakSaida[tec.id] ?? 0;
+  type FdsPar = { idx: number; sabado: number; domingo: number };
+  const fdsPares: FdsPar[] = [];
+  for (let i = 0; i < Math.max(sabados.length, domingos.length); i++) {
+    const sab = sabados[i]?.dia ?? null;
+    const dom = domingos[i]?.dia ?? null;
+    if (sab !== null && dom !== null) {
+      fdsPares.push({ idx: i, sabado: sab, domingo: dom });
     }
-  } else {
-    for (const tec of tecsAtivos) streakEntrada[tec.id] = 0;
   }
 
-  const streakEntradaFinal = { ...streakEntrada };
+  const numFds = fdsPares.length;
+  const folgas_por_tec = regras.folgasSabadoPorTecnico; 
 
-  const folgasSab = distribuirFolgasComRestricaoDeSlot(
-    sabados, tecsAtivos,
-    regras.folgasSabadoPorTecnico,
-    regras.minTrabalhandoFimSemana,
-    streakEntrada,
-    regras.maxDiasConsecutivos
-  );
-  if (!folgasSab) throw new Error("Não foi possível distribuir as folgas de sábado.");
+  // --- Calculate streak carried from previous month ---
+  const streakEntrada: Record<string, number> = {};
+  const lastFdsIndexPrevMonth: Record<string, number> = {};
 
-  const folgasDom = distribuirFolgasComRestricaoDeSlot(
-    domingos, tecsAtivos,
-    regras.folgasDomingoPorTecnico,
-    regras.minTrabalhandoFimSemana,
-    streakEntrada,
-    regras.maxDiasConsecutivos
-  );
-  if (!folgasDom) throw new Error("Não foi possível distribuir as folgas de domingo.");
-
-  const folgaPorDia = new Map<number, Set<string>>();
-  for (const { dia } of dias) folgaPorDia.set(dia, new Set());
-  folgasSab.forEach((set, dia) => folgaPorDia.set(dia, new Set(set)));
-  folgasDom.forEach((set, dia) => folgaPorDia.set(dia, new Set(set)));
-
-  const wdMap = new Map(dias.map(x => [x.dia, x.wd]));
-
-  function workingCount(dia: number): number {
-    return tecsAtivos.filter(t => !folgaPorDia.get(dia)!.has(t.id)).length;
-  }
-
-  function canAddFolga(tecId: string, dia: number): boolean {
-    if (wdMap.get(dia)! < 5) return false;
-    if (folgaPorDia.get(dia)!.has(tecId)) return false;
-    return workingCount(dia) - 1 >= regras.minTrabalhandoFimSemana;
-  }
-
-  for (const tec of tecsAtivos) {
-    for (let pass = 0; pass < 40; pass++) {
-      let consec = streakEntrada[tec.id] ?? 0;
-      let violation: number | null = null;
-
-      for (const { dia } of dias) {
-        if (folgaPorDia.get(dia)!.has(tec.id)) {
-          consec = 0;
-        } else {
-          consec++;
-          if (consec > regras.maxDiasConsecutivos) {
-            violation = dia;
-            break;
-          }
-        }
+  if (escalaMesAnterior) {
+    const prevNdays = new Date(escalaMesAnterior.ano, escalaMesAnterior.mes, 0).getDate();
+    for (const tec of tecsAtivos) {
+      let consec = 0;
+      for (let d = prevNdays; d >= 1; d--) {
+        const status = escalaMesAnterior.celulas[`${tec.id}:${d}`]?.status ?? "trabalho";
+        if (status === "folga") break;
+        consec++;
       }
+      streakEntrada[tec.id] = consec;
 
-      if (violation === null) break;
-
-      let resolved = false;
-      for (let offset = 1; offset <= regras.maxDiasConsecutivos + 3; offset++) {
-        const cand = violation - offset;
-        if (cand < 1) break;
-        if (canAddFolga(tec.id, cand)) {
-          folgaPorDia.get(cand)!.add(tec.id);
-          resolved = true;
+      const prevDias = Array.from({ length: prevNdays }, (_, i) => ({
+        dia: i + 1,
+        wd: getWd(escalaMesAnterior.ano, escalaMesAnterior.mes, i + 1),
+      }));
+      const prevSabs = prevDias.filter(x => x.wd === 5);
+      const prevDoms = prevDias.filter(x => x.wd === 6);
+      const prevPares: FdsPar[] = [];
+      for (let i = 0; i < Math.max(prevSabs.length, prevDoms.length); i++) {
+        const s = prevSabs[i]?.dia ?? null;
+        const dm = prevDoms[i]?.dia ?? null;
+        if (s && dm) prevPares.push({ idx: i, sabado: s, domingo: dm });
+      }
+      
+      let lastRested = -1;
+      for (let i = prevPares.length - 1; i >= 0; i--) {
+        const p = prevPares[i];
+        const sSt = escalaMesAnterior.celulas[`${tec.id}:${p.sabado}`]?.status;
+        const dSt = escalaMesAnterior.celulas[`${tec.id}:${p.domingo}`]?.status;
+        if (sSt === "folga" || dSt === "folga") {
+          lastRested = i - prevPares.length; 
           break;
         }
       }
-
-      if (!resolved && canAddFolga(tec.id, violation)) {
-        folgaPorDia.get(violation)!.add(tec.id);
-        resolved = true;
-      }
-
-      if (!resolved) {
-        for (let offset = 1; offset <= 7; offset++) {
-          const cand = violation + offset;
-          if (cand > ndays) break;
-          if (canAddFolga(tec.id, cand)) {
-            folgaPorDia.get(cand)!.add(tec.id);
-            resolved = true;
-            break;
-          }
-        }
-      }
-
-      if (!resolved) break;
+      lastFdsIndexPrevMonth[tec.id] = lastRested;
+    }
+  } else {
+    for (const tec of tecsAtivos) {
+      streakEntrada[tec.id] = 0;
+      lastFdsIndexPrevMonth[tec.id] = -1; 
     }
   }
 
+  const maxFolgandoPorFds = tecsAtivos.length - regras.minTrabalhandoFimSemana;
+  const folgaPorPar = new Map<number, Set<string>>();
+  for (let i = 0; i < numFds; i++) folgaPorPar.set(i, new Set());
+
+  function tentarAtribuicao(seed: number): boolean {
+    for (let i = 0; i < numFds; i++) folgaPorPar.set(i, new Set());
+    const tecRestCount = new Map(tecsAtivos.map(t => [t.id, 0]));
+    const tecLastRest = new Map(tecsAtivos.map(t => [t.id, lastFdsIndexPrevMonth[t.id] ?? -1]));
+
+    for (let parIdx = 0; parIdx < numFds; parIdx++) {
+      const mustRest = tecsAtivos.filter(tec => {
+        const last = tecLastRest.get(tec.id)!;
+        return parIdx - last >= 2 && tecRestCount.get(tec.id)! < folgas_por_tec;
+      });
+
+      const canRest = shuffle(
+        tecsAtivos.filter(tec => tecRestCount.get(tec.id)! < folgas_por_tec),
+        seed * 13 + parIdx
+      );
+
+      const remainingPairs = numFds - parIdx;
+      const totalRemaining = tecsAtivos.reduce((sum, t) =>
+        sum + (folgas_por_tec - tecRestCount.get(t.id)!), 0);
+      const targetThisPar = Math.round(totalRemaining / remainingPairs);
+      const actualTarget = Math.max(mustRest.length, Math.min(targetThisPar, maxFolgandoPorFds));
+
+      if (mustRest.length > maxFolgandoPorFds) return false; 
+
+      const resting = new Set(mustRest.map(t => t.id));
+      for (const tec of canRest) {
+        if (resting.size >= actualTarget) break;
+        if (!resting.has(tec.id)) resting.add(tec.id);
+      }
+
+      folgaPorPar.set(parIdx, resting);
+      for (const tecId of resting) {
+        tecRestCount.set(tecId, tecRestCount.get(tecId)! + 1);
+        tecLastRest.set(tecId, parIdx);
+      }
+    }
+
+    return tecsAtivos.every(t => tecRestCount.get(t.id) === folgas_por_tec);
+  }
+
+  let found = false;
+  for (let seed = 0; seed < 5000; seed++) {
+    if (tentarAtribuicao(seed)) { found = true; break; }
+  }
+
+  if (!found) {
+    throw new Error(
+      `Não foi possível gerar uma escala válida para ${ano}/${mes}. ` +
+      `Com ${tecsAtivos.length} técnicos, ${folgas_por_tec} fins de semana de folga cada, ` +
+      `e mínimo ${regras.minTrabalhandoFimSemana} trabalhando por dia, ` +
+      `as restrições não podem ser satisfeitas simultaneamente.`
+    );
+  }
+
+  const folgaPorDia = new Map<number, Set<string>>();
+  for (const { dia } of dias) folgaPorDia.set(dia, new Set());
+
+  for (let parIdx = 0; parIdx < numFds; parIdx++) {
+    const par = fdsPares[parIdx];
+    const resting = folgaPorPar.get(parIdx)!;
+    folgaPorDia.set(par.sabado,  new Set(resting));
+    folgaPorDia.set(par.domingo, new Set(resting));
+  }
+
   const celulas: Record<string, CelulaEscala> = {};
+  const savedStreakEntrada = { ...streakEntrada };
+
   for (const tec of tecsAtivos) {
     let workIndex = 0;
     for (const { dia, wd } of dias) {
-      const isFolga = folgaPorDia.get(dia)!.has(tec.id);
+      const isFolga   = folgaPorDia.get(dia)!.has(tec.id);
       const isWeekend = wd >= 5;
       let status: StatusDia;
-      if (isFolga) status = "folga";
+      if (isFolga)        status = "folga";
       else if (isWeekend) status = "plantao";
-      else status = "trabalho";
+      else                status = "trabalho";
       const hub = isFolga ? undefined : tec.hubs[workIndex % tec.hubs.length];
       if (!isFolga) workIndex++;
       celulas[`${tec.id}:${dia}`] = { status, hub };
     }
   }
 
-  return { ano, mes, celulas, streakEntrada: streakEntradaFinal };
+  celulas["__streakEntrada"] = savedStreakEntrada as any;
+
+  return { ano, mes, celulas, streakEntrada: savedStreakEntrada };
 }

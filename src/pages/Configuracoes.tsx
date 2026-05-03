@@ -41,65 +41,19 @@ function validarConfiguracoes(
 
   if (numTecnicosAtivos === 0) return issues;
 
-  // Regra 1: Viabilidade de cobertura mínima
-  const maxFolgasSabPorDia = Math.ceil((numTecnicosAtivos * regras.folgasSabadoPorTecnico) / 4);
-  if (numTecnicosAtivos - maxFolgasSabPorDia < regras.minTrabalhandoFimSemana) {
-    issues.push({
-      campo: "minTrabalhandoFimSemana",
-      mensagem: `Com ${numTecnicosAtivos} técnicos e ${regras.folgasSabadoPorTecnico} folgas de sábado cada, pode restar menos de ${regras.minTrabalhandoFimSemana} trabalhando nos sábados.`,
-      sugestao: `Reduza as folgas de sábado para ${Math.floor(numTecnicosAtivos - regras.minTrabalhandoFimSemana)} por técnico, ou reduza o mínimo de cobertura para ${numTecnicosAtivos - maxFolgasSabPorDia}.`,
-    });
-  }
-
-  const maxFolgasDomPorDia = Math.ceil((numTecnicosAtivos * regras.folgasDomingoPorTecnico) / 4);
-  if (numTecnicosAtivos - maxFolgasDomPorDia < regras.minTrabalhandoFimSemana) {
-    issues.push({
-      campo: "minTrabalhandoFimSemana",
-      mensagem: `Com ${numTecnicosAtivos} técnicos e ${regras.folgasDomingoPorTecnico} folgas de domingo cada, pode restar menos de ${regras.minTrabalhandoFimSemana} trabalhando nos domingos.`,
-      sugestao: `Reduza as folgas de domingo ou o mínimo de cobertura.`,
-    });
-  }
-
-  // Regra 2: Viabilidade de sequência (folgaApenasFds = true)
-  if (regras.folgaApenasFds) {
-    for (const { ano, mes } of mesesParaVerificar) {
-      const ndays = new Date(ano, mes, 0).getDate();
-      const dias = Array.from({ length: ndays }, (_, i) => {
-        const d = i + 1;
-        const jsDay = new Date(ano, mes - 1, d).getDay();
-        const wd = jsDay === 0 ? 6 : jsDay - 1;
-        return { dia: d, wd };
-      });
-      const fdsPositions = dias.filter(x => x.wd >= 5).map(x => x.dia);
-      
-      let maxGap = fdsPositions[0] - 1;
-      for (let i = 0; i < fdsPositions.length - 1; i++) {
-        maxGap = Math.max(maxGap, fdsPositions[i + 1] - fdsPositions[i] - 1);
-      }
-      maxGap = Math.max(maxGap, ndays - fdsPositions[fdsPositions.length - 1]);
-      
-      const nomeMes = new Date(ano, mes - 1, 1).toLocaleString('pt-BR', { month: 'long', year: 'numeric' });
-      
-      if (maxGap > regras.maxDiasConsecutivos) {
-        issues.push({
-          campo: "maxDiasConsecutivos",
-          mensagem: `Em ${nomeMes}, o maior intervalo entre fins de semana é de ${maxGap} dias úteis, superior ao limite de ${regras.maxDiasConsecutivos} configurado.`,
-          sugestao: `Aumente o máximo de dias consecutivos para ${maxGap}, ou permita folgas em dias úteis desativando "Folgas apenas em fim de semana".`,
-        });
-      }
-    }
-  }
-
-  // Regra 3: Viabilidade total de folgas
-  const totalFolgasSabPorMes = numTecnicosAtivos * regras.folgasSabadoPorTecnico;
-  const avgSabados = 4.3;
-  const maxFolgasPossiveisSab = Math.floor(avgSabados * (numTecnicosAtivos - regras.minTrabalhandoFimSemana));
+  const maxFolgasPorFds = numTecnicosAtivos - regras.minTrabalhandoFimSemana;
+  const totalFolgasNecessarias = numTecnicosAtivos * regras.folgasSabadoPorTecnico;
   
-  if (totalFolgasSabPorMes > maxFolgasPossiveisSab) {
+  // Regra 1: Viabilidade de cobertura mínima
+  // Em média 4 fins de semana por mês
+  const avgFds = 4.3;
+  const maxFolgasPossiveis = Math.floor(avgFds * maxFolgasPorFds);
+
+  if (totalFolgasNecessarias > maxFolgasPossiveis) {
     issues.push({
       campo: "folgasSabadoPorTecnico",
-      mensagem: `Total de folgas de sábado no mês (${totalFolgasSabPorMes}) excede o máximo possível (${maxFolgasPossiveisSab}) mantendo ${regras.minTrabalhandoFimSemana} técnicos trabalhando.`,
-      sugestao: `Com ${numTecnicosAtivos} técnicos, reduza para ${Math.floor(maxFolgasPossiveisSab / numTecnicosAtivos)} folga(s) de sábado por técnico, ou reduza o mínimo de cobertura.`,
+      mensagem: `Total de folgas necessárias (${totalFolgasNecessarias}) excede o máximo possível (${maxFolgasPossiveis}) mantendo ${regras.minTrabalhandoFimSemana} técnicos trabalhando.`,
+      sugestao: `Reduza os fins de semana de folga para ${Math.floor(maxFolgasPossiveis / numTecnicosAtivos)} ou diminua o mínimo de cobertura.`,
     });
   }
 
@@ -134,8 +88,6 @@ const Configuracoes = () => {
     const hoje = new Date();
     const mesesParaVerificar = [
       { ano: hoje.getFullYear(), mes: hoje.getMonth() + 1 },
-      { ano: hoje.getMonth() === 11 ? hoje.getFullYear() + 1 : hoje.getFullYear(), mes: (hoje.getMonth() + 1) % 12 + 1 },
-      { ano: hoje.getMonth() >= 10 ? hoje.getFullYear() + 1 : hoje.getFullYear(), mes: (hoje.getMonth() + 2) % 12 + 1 },
     ];
 
     const issues = validarConfiguracoes(regrasLocal, numTecnicosAtivos, mesesParaVerificar);
@@ -146,7 +98,13 @@ const Configuracoes = () => {
       return;
     }
 
-    salvarRegras(regrasLocal);
+    // Sincroniza folgasDomingoPorTecnico com folgasSabadoPorTecnico
+    const regrasParaSalvar = {
+      ...regrasLocal,
+      folgasDomingoPorTecnico: regrasLocal.folgasSabadoPorTecnico
+    };
+
+    salvarRegras(regrasParaSalvar);
     setShowRegenDialog(true);
   };
 
@@ -260,20 +218,13 @@ const Configuracoes = () => {
             <div className="grid gap-6 md:grid-cols-2">
               <div className="space-y-4">
                 <RegraCampo
-                  label="Folgas de sábado por técnico"
+                  label="Fins de semana completos de folga por técnico"
                   value={regrasLocal.folgasSabadoPorTecnico}
                   onChange={(v) => setRegrasLocal({ ...regrasLocal, folgasSabadoPorTecnico: v })}
                   min={1}
                   max={4}
                   issue={validationIssues.find(i => i.campo === "folgasSabadoPorTecnico")}
-                />
-                <RegraCampo
-                  label="Folgas de domingo por técnico"
-                  value={regrasLocal.folgasDomingoPorTecnico}
-                  onChange={(v) => setRegrasLocal({ ...regrasLocal, folgasDomingoPorTecnico: v })}
-                  min={1}
-                  max={4}
-                  issue={validationIssues.find(i => i.campo === "folgasDomingoPorTecnico")}
+                  help="Cada técnico folga o sábado E o domingo desses fins de semana. Os demais fins de semana são trabalhados (plantão)."
                 />
                 <RegraCampo
                   label="Mínimo de técnicos trabalhando no FDS"
@@ -299,8 +250,8 @@ const Configuracoes = () => {
                   <div className="flex items-center justify-between">
                     <Label className="text-sm font-medium">Folgas apenas em fim de semana</Label>
                     <Switch
-                      checked={regrasLocal.folgaApenasFds}
-                      onCheckedChange={(v) => setRegrasLocal({ ...regrasLocal, folgaApenasFds: v })}
+                      checked={true}
+                      disabled
                     />
                   </div>
                   <p className="text-xs text-muted-foreground">
@@ -337,7 +288,7 @@ const Configuracoes = () => {
             </div>
             <div>
               <h2 className="font-medium">Versão</h2>
-              <p className="mt-1 text-muted-foreground">2.2.0 · Validação de viabilidade matemática</p>
+              <p className="mt-1 text-muted-foreground">2.3.0 · Lógica baseada em pares de fins de semana</p>
             </div>
           </TabsContent>
         </Tabs>
@@ -411,6 +362,7 @@ function RegraCampo({
   min,
   max,
   issue,
+  help,
 }: {
   label: string;
   value: number;
@@ -418,6 +370,7 @@ function RegraCampo({
   min: number;
   max: number;
   issue?: ConfigValidationIssue;
+  help?: string;
 }) {
   return (
     <div className="space-y-1.5">
@@ -430,6 +383,7 @@ function RegraCampo({
         onChange={(e) => onChange(parseInt(e.target.value || "0", 10))}
         className={cn("max-w-full", issue && "border-destructive focus-visible:ring-destructive")}
       />
+      {help && !issue && <p className="text-[11px] text-muted-foreground leading-tight">{help}</p>}
       {issue && (
         <div className="space-y-1.5">
           <p className="text-[11px] font-medium text-destructive leading-tight">

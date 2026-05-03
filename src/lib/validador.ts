@@ -28,7 +28,7 @@ export function validarEscala(
   regras: RegrasConfig
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
-  const streakEntrada = escala.streakEntrada ?? {};
+  const streakEntrada = (escala.celulas["__streakEntrada"] as any) ?? {};
   const ndays = diasNoMes(escala.ano, escala.mes);
 
   const dias = Array.from({ length: ndays }, (_, i) => {
@@ -37,26 +37,27 @@ export function validarEscala(
     return { dia: d, wd };
   });
 
-  const sabados  = dias.filter(x => x.wd === 5).map(x => x.dia);
+  const sabados = dias.filter(x => x.wd === 5).map(x => x.dia);
   const domingos = dias.filter(x => x.wd === 6).map(x => x.dia);
 
+  const fdsPares: { sabado: number; domingo: number }[] = [];
+  for (let i = 0; i < Math.max(sabados.length, domingos.length); i++) {
+    if (sabados[i] && domingos[i]) fdsPares.push({ sabado: sabados[i], domingo: domingos[i] });
+  }
+
+  const folgasCompletas = regras.folgasSabadoPorTecnico;
+
   for (const tec of tecnicos.filter(t => t.ativo)) {
-    const sabFolgas = sabados.filter(d => escala.celulas[`${tec.id}:${d}`]?.status === "folga").length;
-    if (sabFolgas !== regras.folgasSabadoPorTecnico) {
+    const fdsCompletos = fdsPares.filter(p =>
+      escala.celulas[`${tec.id}:${p.sabado}`]?.status === "folga" &&
+      escala.celulas[`${tec.id}:${p.domingo}`]?.status === "folga"
+    );
+
+    if (fdsCompletos.length !== folgasCompletas) {
       issues.push({
         tipo: "folgas-sabado",
-        severidade: "aviso",
-        mensagem: `${tec.nome}: ${sabFolgas} sábados de folga (esperado ${regras.folgasSabadoPorTecnico})`,
-        tecnicoRelacionado: tec.id,
-      });
-    }
-
-    const domFolgas = domingos.filter(d => escala.celulas[`${tec.id}:${d}`]?.status === "folga").length;
-    if (domFolgas !== regras.folgasDomingoPorTecnico) {
-      issues.push({
-        tipo: "folgas-domingo",
-        severidade: "aviso",
-        mensagem: `${tec.nome}: ${domFolgas} domingos de folga (esperado ${regras.folgasDomingoPorTecnico})`,
+        severidade: "erro",
+        mensagem: `${tec.nome}: ${fdsCompletos.length} fim(ns) de semana completo(s) de folga (esperado ${folgasCompletas})`,
         tecnicoRelacionado: tec.id,
       });
     }
@@ -65,12 +66,8 @@ export function validarEscala(
     let maxStreak = consec;
     for (const { dia } of dias) {
       const status = escala.celulas[`${tec.id}:${dia}`]?.status ?? "trabalho";
-      if (status === "folga") {
-        consec = 0;
-      } else {
-        consec++;
-        if (consec > maxStreak) maxStreak = consec;
-      }
+      if (status === "folga") { consec = 0; }
+      else { consec++; maxStreak = Math.max(maxStreak, consec); }
     }
     if (maxStreak > regras.maxDiasConsecutivos) {
       issues.push({
@@ -103,7 +100,7 @@ export function validarEscala(
       issues.push({
         tipo: "cobertura",
         severidade: "erro",
-        mensagem: `Dia ${dia}/${escala.mes}: apenas ${trabalhando} trabalhando (mínimo ${regras.minTrabalhandoFimSemana})`,
+        mensagem: `Dia ${dia}/${escala.mes}: apenas ${trabalhando} técnico(s) trabalhando (mínimo ${regras.minTrabalhandoFimSemana})`,
         diaRelacionado: dia,
       });
     }
@@ -116,7 +113,7 @@ export function maiorSequencia(
   escala: EscalaMensal,
   tecId: string
 ): number {
-  const streakEntrada = escala.streakEntrada?.[tecId] ?? 0;
+  const streakEntrada = (escala.celulas["__streakEntrada"] as any)?.[tecId] ?? 0;
   const nd = diasNoMes(escala.ano, escala.mes);
   let consec = streakEntrada;
   let max = streakEntrada;

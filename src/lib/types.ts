@@ -24,11 +24,12 @@ export type EscalaMensal = {
 };
 
 export type RegrasConfig = {
-  folgasSabadoPorTecnico: number;
-  folgasDomingoPorTecnico: number;
-  minTrabalhandoFimSemana: number;
-  maxDiasConsecutivos: number;
-  folgaApenasFds: boolean;
+  // Número de fins de semana COMPLETOS de folga (Sáb+Dom juntos) por técnico por mês
+  folgasSabadoPorTecnico: number;    
+  folgasDomingoPorTecnico: number;   
+  minTrabalhandoFimSemana: number;   
+  maxDiasConsecutivos: number;       
+  folgaApenasFds: boolean;           
 };
 
 export const REGRAS_PADRAO: RegrasConfig = {
