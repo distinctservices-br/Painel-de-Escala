@@ -143,7 +143,7 @@ export async function saveRegras(regras: RegrasConfig) {
     .from('regras_config')
     .upsert({
       user_id: user.id,
-      folgas_sabado_por_tecnico:落实regras.folgasSabadoPorTecnico,
+      folgas_sabado_por_tecnico: regras.folgasSabadoPorTecnico,
       folgas_domingo_por_tecnico: regras.folgasDomingoPorTecnico,
       min_trabalhando_fim_semana: regras.minTrabalhandoFimSemana,
       max_dias_consecutivos: regras.maxDiasConsecutivos,
