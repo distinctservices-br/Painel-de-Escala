@@ -2,10 +2,11 @@ import { Tecnico, EscalaMensal, CelulaEscala, StatusDia, RegrasConfig } from "./
 
 // Monday-based weekday: 0=Mon, 1=Tue, 2=Wed, 3=Thu, 4=Fri, 5=Sat, 6=Sun
 function getWd(ano: number, mes: number, dia: number): number {
-  const js = new Date(ano, mes - 1, dia).getDay(); // 0=Sun
+  const js = new Date(ano, mes - 1, dia).getDay();
   return js === 0 ? 6 : js - 1;
 }
 
+// Deterministic shuffle with seed
 function shuffle<T>(arr: T[], seed: number): T[] {
   const a = [...arr];
   let s = Math.abs(seed) + 1;
@@ -28,165 +29,158 @@ export function gerarEscala(
   if (tecsAtivos.length === 0) throw new Error("Nenhum técnico ativo.");
 
   const ndays = new Date(ano, mes, 0).getDate();
-
-  // Build day list
-  type DiaInfo = { dia: number; wd: number };
-  const dias: DiaInfo[] = Array.from({ length: ndays }, (_, i) => ({
+  const dias = Array.from({ length: ndays }, (_, i) => ({
     dia: i + 1,
     wd: getWd(ano, mes, i + 1),
   }));
 
-  // Group days into weekend PAIRS: { index, sabado, domingo }
-  const sabados = dias.filter(x => x.wd === 5);
-  const domingos = dias.filter(x => x.wd === 6);
+  const sabados = dias.filter(x => x.wd === 5).map(x => x.dia);
+  const domingos = dias.filter(x => x.wd === 6).map(x => x.dia);
 
-  type FdsPar = { idx: number; sabado: number; domingo: number };
+  // Build weekend pairs: [{sabado, domingo}]
+  type FdsPar = { sabado: number; domingo: number };
   const fdsPares: FdsPar[] = [];
   for (let i = 0; i < Math.max(sabados.length, domingos.length); i++) {
-    const sab = sabados[i]?.dia ?? null;
-    const dom = domingos[i]?.dia ?? null;
-    if (sab !== null && dom !== null) {
-      fdsPares.push({ idx: i, sabado: sab, domingo: dom });
-    }
+    const s = sabados[i];
+    const d = domingos[i];
+    if (s !== undefined && d !== undefined) fdsPares.push({ sabado: s, domingo: d });
   }
-
   const numFds = fdsPares.length;
-  const folgas_por_tec = regras.folgasSabadoPorTecnico; 
+  const fdsCompletos = regras.folgasSabadoPorTecnico; // = 2
 
-  // --- Calculate streak carried from previous month ---
+  // Carry streak from previous month
   const streakEntrada: Record<string, number> = {};
-  const lastFdsIndexPrevMonth: Record<string, number> = {};
-
   if (escalaMesAnterior) {
-    const prevNdays = new Date(escalaMesAnterior.ano, escalaMesAnterior.mes, 0).getDate();
+    const prevNdays = new Date(
+      escalaMesAnterior.ano,
+      escalaMesAnterior.mes,
+      0
+    ).getDate();
     for (const tec of tecsAtivos) {
       let consec = 0;
       for (let d = prevNdays; d >= 1; d--) {
-        const status = escalaMesAnterior.celulas[`${tec.id}:${d}`]?.status ?? "trabalho";
-        if (status === "folga") break;
+        const st = escalaMesAnterior.celulas[`${tec.id}:${d}`]?.status ?? "trabalho";
+        if (st === "folga") break;
         consec++;
       }
       streakEntrada[tec.id] = consec;
-
-      const prevDias = Array.from({ length: prevNdays }, (_, i) => ({
-        dia: i + 1,
-        wd: getWd(escalaMesAnterior.ano, escalaMesAnterior.mes, i + 1),
-      }));
-      const prevSabs = prevDias.filter(x => x.wd === 5);
-      const prevDoms = prevDias.filter(x => x.wd === 6);
-      const prevPares: FdsPar[] = [];
-      for (let i = 0; i < Math.max(prevSabs.length, prevDoms.length); i++) {
-        const s = prevSabs[i]?.dia ?? null;
-        const dm = prevDoms[i]?.dia ?? null;
-        if (s && dm) prevPares.push({ idx: i, sabado: s, domingo: dm });
-      }
-      
-      let lastRested = -1;
-      for (let i = prevPares.length - 1; i >= 0; i--) {
-        const p = prevPares[i];
-        const sSt = escalaMesAnterior.celulas[`${tec.id}:${p.sabado}`]?.status;
-        const dSt = escalaMesAnterior.celulas[`${tec.id}:${p.domingo}`]?.status;
-        if (sSt === "folga" || dSt === "folga") {
-          lastRested = i - prevPares.length; 
-          break;
-        }
-      }
-      lastFdsIndexPrevMonth[tec.id] = lastRested;
     }
   } else {
-    for (const tec of tecsAtivos) {
-      streakEntrada[tec.id] = 0;
-      lastFdsIndexPrevMonth[tec.id] = -1; 
-    }
+    for (const tec of tecsAtivos) streakEntrada[tec.id] = 0;
   }
 
-  const maxFolgandoPorFds = tecsAtivos.length - regras.minTrabalhandoFimSemana;
-  const folgaPorPar = new Map<number, Set<string>>();
-  for (let i = 0; i < numFds; i++) folgaPorPar.set(i, new Set());
+  // Main generation loop
+  for (let seed = 0; seed < 50000; seed++) {
+    const folgaSab: Record<number, Set<string>> = {};
+    const folgaDom: Record<number, Set<string>> = {};
+    for (const { sabado, domingo } of fdsPares) {
+      folgaSab[sabado] = new Set();
+      folgaDom[domingo] = new Set();
+    }
 
-  function tentarAtribuicao(seed: number): boolean {
-    for (let i = 0; i < numFds; i++) folgaPorPar.set(i, new Set());
-    const tecRestCount = new Map(tecsAtivos.map(t => [t.id, 0]));
-    const tecLastRest = new Map(tecsAtivos.map(t => [t.id, lastFdsIndexPrevMonth[t.id] ?? -1]));
+    const atrib: Record<string, {
+      completos: number[];
+      parciais: Record<number, 'sab' | 'dom'>;
+      folgaDias: Set<number>;
+    }> = {};
 
-    for (let parIdx = 0; parIdx < numFds; parIdx++) {
-      const mustRest = tecsAtivos.filter(tec => {
-        const last = tecLastRest.get(tec.id)!;
-        return parIdx - last >= 2 && tecRestCount.get(tec.id)! < folgas_por_tec;
+    let allOk = true;
+    const tecsShuffled = shuffle(tecsAtivos.map((_, i) => i), seed);
+
+    for (const ti of tecsShuffled) {
+      const tec = tecsAtivos[ti];
+
+      // Pick 2 FDS for complete rest — prefer less-used ones
+      const order = Array.from({ length: numFds }, (_, i) => i).sort((a, b) => {
+        const useA = folgaSab[fdsPares[a].sabado].size + folgaDom[fdsPares[a].domingo].size;
+        const useB = folgaSab[fdsPares[b].sabado].size + folgaDom[fdsPares[b].domingo].size;
+        if (useA !== useB) return useA - useB;
+        // Deterministic tiebreak
+        let s = seed * 31 + ti * 7 + a * 3;
+        s = (s * 9301 + 49297) % 233280;
+        return s % 2 === 0 ? -1 : 1;
       });
 
-      const canRest = shuffle(
-        tecsAtivos.filter(tec => tecRestCount.get(tec.id)! < folgas_por_tec),
-        seed * 13 + parIdx
-      );
+      const completos = order.slice(0, fdsCompletos);
+      const parciaisIdx = order.slice(fdsCompletos);
 
-      const remainingPairs = numFds - parIdx;
-      const totalRemaining = tecsAtivos.reduce((sum, t) =>
-        sum + (folgas_por_tec - tecRestCount.get(t.id)!), 0);
-      const targetThisPar = Math.round(totalRemaining / remainingPairs);
-      const actualTarget = Math.max(mustRest.length, Math.min(targetThisPar, maxFolgandoPorFds));
-
-      if (mustRest.length > maxFolgandoPorFds) return false; 
-
-      const resting = new Set(mustRest.map(t => t.id));
-      for (const tec of canRest) {
-        if (resting.size >= actualTarget) break;
-        if (!resting.has(tec.id)) resting.add(tec.id);
+      // For each non-complete weekend: rest on the less-used day
+      const parciais: Record<number, 'sab' | 'dom'> = {};
+      for (const i of parciaisIdx) {
+        const { sabado, domingo } = fdsPares[i];
+        const nSab = folgaSab[sabado].size;
+        const nDom = folgaDom[domingo].size;
+        parciais[i] = nSab <= nDom ? 'sab' : 'dom';
       }
 
-      folgaPorPar.set(parIdx, resting);
-      for (const tecId of resting) {
-        tecRestCount.set(tecId, tecRestCount.get(tecId)! + 1);
-        tecLastRest.set(tecId, parIdx);
+      // Build this technician's rest days
+      const folgaDias = new Set<number>();
+      for (const i of completos) {
+        folgaDias.add(fdsPares[i].sabado);
+        folgaDias.add(fdsPares[i].domingo);
+      }
+      for (const [iStr, tipo] of Object.entries(parciais)) {
+        const i = Number(iStr);
+        folgaDias.add(tipo === 'sab' ? fdsPares[i].sabado : fdsPares[i].domingo);
+      }
+
+      // Check streak (including carry from previous month)
+      let consec = streakEntrada[tec.id] ?? 0;
+      let maxStreak = consec;
+      for (const { dia } of dias) {
+        if (folgaDias.has(dia)) { consec = 0; }
+        else { consec++; if (consec > maxStreak) maxStreak = consec; }
+      }
+
+      if (maxStreak > regras.maxDiasConsecutivos) {
+        allOk = false;
+        break;
+      }
+
+      atrib[tec.id] = { completos, parciais, folgaDias };
+
+      // Register rest days
+      for (const i of completos) {
+        folgaSab[fdsPares[i].sabado].add(tec.id);
+        folgaDom[fdsPares[i].domingo].add(tec.id);
+      }
+      for (const [iStr, tipo] of Object.entries(parciais)) {
+        const i = Number(iStr);
+        if (tipo === 'sab') folgaSab[fdsPares[i].sabado].add(tec.id);
+        else folgaDom[fdsPares[i].domingo].add(tec.id);
       }
     }
 
-    return tecsAtivos.every(t => tecRestCount.get(t.id) === folgas_por_tec);
-  }
+    if (!allOk) continue;
 
-  let found = false;
-  for (let seed = 0; seed < 5000; seed++) {
-    if (tentarAtribuicao(seed)) { found = true; break; }
-  }
+    // Build celulas
+    const celulas: Record<string, CelulaEscala> = {};
+    const savedStreak = { ...streakEntrada };
 
-  if (!found) {
-    throw new Error(
-      `Não foi possível gerar uma escala válida para ${ano}/${mes}. ` +
-      `Com ${tecsAtivos.length} técnicos, ${folgas_por_tec} fins de semana de folga cada, ` +
-      `e mínimo ${regras.minTrabalhandoFimSemana} trabalhando por dia, ` +
-      `as restrições não podem ser satisfeitas simultaneamente.`
-    );
-  }
-
-  const folgaPorDia = new Map<number, Set<string>>();
-  for (const { dia } of dias) folgaPorDia.set(dia, new Set());
-
-  for (let parIdx = 0; parIdx < numFds; parIdx++) {
-    const par = fdsPares[parIdx];
-    const resting = folgaPorPar.get(parIdx)!;
-    folgaPorDia.set(par.sabado,  new Set(resting));
-    folgaPorDia.set(par.domingo, new Set(resting));
-  }
-
-  const celulas: Record<string, CelulaEscala> = {};
-  const savedStreakEntrada = { ...streakEntrada };
-
-  for (const tec of tecsAtivos) {
-    let workIndex = 0;
-    for (const { dia, wd } of dias) {
-      const isFolga   = folgaPorDia.get(dia)!.has(tec.id);
-      const isWeekend = wd >= 5;
-      let status: StatusDia;
-      if (isFolga)        status = "folga";
-      else if (isWeekend) status = "plantao";
-      else                status = "trabalho";
-      const hub = isFolga ? undefined : tec.hubs[workIndex % tec.hubs.length];
-      if (!isFolga) workIndex++;
-      celulas[`${tec.id}:${dia}`] = { status, hub };
+    for (const tec of tecsAtivos) {
+      const folgaDias = atrib[tec.id].folgaDias;
+      let workIndex = 0;
+      for (const { dia, wd } of dias) {
+        const isFolga = folgaDias.has(dia);
+        const isWeekend = wd >= 5;
+        let status: StatusDia;
+        if (isFolga) status = "folga";
+        else if (isWeekend) status = "plantao";
+        else status = "trabalho";
+        const hub = isFolga ? undefined : tec.hubs[workIndex % tec.hubs.length];
+        if (!isFolga) workIndex++;
+        celulas[`${tec.id}:${dia}`] = { status, hub };
+      }
     }
+
+    // Store streakEntrada inside celulas for validation
+    celulas["__streakEntrada"] = savedStreak as any;
+
+    return { ano, mes, celulas, streakEntrada: savedStreak };
   }
 
-  celulas["__streakEntrada"] = savedStreakEntrada as any;
-
-  return { ano, mes, celulas, streakEntrada: savedStreakEntrada };
+  throw new Error(
+    `Não foi possível gerar uma escala válida para ${ano}/${mes}. ` +
+    `Verifique as configurações de regras.`
+  );
 }

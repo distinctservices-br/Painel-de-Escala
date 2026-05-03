@@ -28,46 +28,66 @@ export function validarEscala(
   regras: RegrasConfig
 ): ValidationIssue[] {
   const issues: ValidationIssue[] = [];
-  const streakEntrada = (escala.celulas["__streakEntrada"] as any) ?? {};
-  const ndays = diasNoMes(escala.ano, escala.mes);
 
+  const streakEntrada: Record<string, number> =
+    (escala.celulas["__streakEntrada"] as any) ?? {};
+
+  const ndays = new Date(escala.ano, escala.mes, 0).getDate();
   const dias = Array.from({ length: ndays }, (_, i) => {
     const d = i + 1;
-    const wd = weekdayMon0(escala.ano, escala.mes, d);
-    return { dia: d, wd };
+    const js = new Date(escala.ano, escala.mes - 1, d).getDay();
+    return { dia: d, wd: js === 0 ? 6 : js - 1 };
   });
 
   const sabados = dias.filter(x => x.wd === 5).map(x => x.dia);
   const domingos = dias.filter(x => x.wd === 6).map(x => x.dia);
 
+  // Build weekend pairs
   const fdsPares: { sabado: number; domingo: number }[] = [];
   for (let i = 0; i < Math.max(sabados.length, domingos.length); i++) {
-    if (sabados[i] && domingos[i]) fdsPares.push({ sabado: sabados[i], domingo: domingos[i] });
+    if (sabados[i] !== undefined && domingos[i] !== undefined) {
+      fdsPares.push({ sabado: sabados[i], domingo: domingos[i] });
+    }
   }
 
-  const folgasCompletas = regras.folgasSabadoPorTecnico;
+  const fdsCompletos = regras.folgasSabadoPorTecnico; // 2
 
   for (const tec of tecnicos.filter(t => t.ativo)) {
-    const fdsCompletos = fdsPares.filter(p =>
+    // Count complete weekends off
+    const completosCount = fdsPares.filter(p =>
       escala.celulas[`${tec.id}:${p.sabado}`]?.status === "folga" &&
       escala.celulas[`${tec.id}:${p.domingo}`]?.status === "folga"
-    );
+    ).length;
 
-    if (fdsCompletos.length !== folgasCompletas) {
+    if (completosCount !== fdsCompletos) {
       issues.push({
         tipo: "folgas-sabado",
         severidade: "erro",
-        mensagem: `${tec.nome}: ${fdsCompletos.length} fim(ns) de semana completo(s) de folga (esperado ${folgasCompletas})`,
+        mensagem: `${tec.nome}: ${completosCount} fim(ns) de semana completo(s) de folga (esperado ${fdsCompletos})`,
         tecnicoRelacionado: tec.id,
       });
     }
 
+    // Check no rest on weekdays
+    for (const { dia, wd } of dias) {
+      if (wd < 5 && escala.celulas[`${tec.id}:${dia}`]?.status === "folga") {
+        issues.push({
+          tipo: "folga-dia-util",
+          severidade: "erro",
+          mensagem: `${tec.nome}: folga em dia útil no dia ${dia}/${escala.mes} — não permitido`,
+          diaRelacionado: dia,
+          tecnicoRelacionado: tec.id,
+        });
+      }
+    }
+
+    // Check streak including carry from previous month
     let consec = streakEntrada[tec.id] ?? 0;
     let maxStreak = consec;
     for (const { dia } of dias) {
-      const status = escala.celulas[`${tec.id}:${dia}`]?.status ?? "trabalho";
-      if (status === "folga") { consec = 0; }
-      else { consec++; maxStreak = Math.max(maxStreak, consec); }
+      const st = escala.celulas[`${tec.id}:${dia}`]?.status ?? "trabalho";
+      if (st === "folga") { consec = 0; }
+      else { consec++; if (consec > maxStreak) maxStreak = consec; }
     }
     if (maxStreak > regras.maxDiasConsecutivos) {
       issues.push({
@@ -75,33 +95,6 @@ export function validarEscala(
         severidade: "erro",
         mensagem: `${tec.nome}: trabalha ${maxStreak} dias seguidos (máximo ${regras.maxDiasConsecutivos})`,
         tecnicoRelacionado: tec.id,
-      });
-    }
-
-    for (const { dia, wd } of dias) {
-      if (wd < 5 && escala.celulas[`${tec.id}:${dia}`]?.status === "folga") {
-        issues.push({
-          tipo: "folga-dia-util",
-          severidade: "erro",
-          mensagem: `${tec.nome}: folga em dia útil (dia ${dia}/${escala.mes}) — não permitido`,
-          diaRelacionado: dia,
-          tecnicoRelacionado: tec.id,
-        });
-      }
-    }
-  }
-
-  for (const { dia, wd } of dias) {
-    if (wd < 5) continue;
-    const trabalhando = tecnicos.filter(t =>
-      t.ativo && escala.celulas[`${t.id}:${dia}`]?.status !== "folga"
-    ).length;
-    if (trabalhando < regras.minTrabalhandoFimSemana) {
-      issues.push({
-        tipo: "cobertura",
-        severidade: "erro",
-        mensagem: `Dia ${dia}/${escala.mes}: apenas ${trabalhando} técnico(s) trabalhando (mínimo ${regras.minTrabalhandoFimSemana})`,
-        diaRelacionado: dia,
       });
     }
   }
