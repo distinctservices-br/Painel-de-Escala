@@ -17,13 +17,13 @@ import { EscalaTabela } from "@/components/escala-tabela";
 import { PainelTecnico } from "@/components/painel-tecnico";
 import { BannerAlertas } from "@/components/banner-alertas";
 import { DialogGerar } from "@/components/dialog-gerar";
+import { DialogExportar } from "@/components/dialog-exportar";
 import { useEscala } from "@/hooks/use-escala";
 import { useTecnicos } from "@/hooks/use-tecnicos";
 import { useRegras } from "@/hooks/use-regras";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { gerarEscala } from "@/lib/gerador-escala";
 import { validarEscala, maiorSequencia } from "@/lib/validador";
-import { exportarEscalaExcel } from "@/lib/export-excel";
 import { EscalaMensal, REGRAS_PADRAO } from "@/lib/types";
 import { getEscalaAnterior } from "@/lib/storage";
 
@@ -43,6 +43,7 @@ const Index = () => {
   const { regras = REGRAS_PADRAO, isLoading: loadingRegras } = useRegras();
 
   const [dialogGerarOpen, setDialogGerarOpen] = useState(false);
+  const [dialogExportarOpen, setDialogExportarOpen] = useState(false);
   const [tecSelecionado, setTecSelecionado] = useState<string | null>(null);
 
   const setMes = useCallback(
@@ -106,22 +107,11 @@ const Index = () => {
     }
   };
 
-  const exportar = () => {
-    if (!escala) {
-      toast.error("Nada para exportar — gere a escala primeiro");
-      return;
-    }
-    exportarEscalaExcel(escala, tecnicos, regras);
-    toast.success("Excel exportado");
-  };
-
   const tecObj = tecnicos.find((t) => t.id === tecSelecionado) ?? null;
-
   const isLoading = loadingTecs || loadingEscala || loadingRegras;
 
   return (
     <div className="min-h-screen bg-background">
-      {/* Header */}
       <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-sm">
         <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-4 px-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -137,16 +127,15 @@ const Index = () => {
       </header>
 
       <main className="mx-auto max-w-[1600px] px-3 py-6 md:py-8 space-y-6">
-        {/* Action bar */}
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => setDialogGerarOpen(true)} className="gap-2" disabled={isLoading}>
             <Sparkles className="h-4 w-4" />
             <span className="hidden sm:inline">Gerar escala automática</span>
             <span className="sm:hidden">Gerar</span>
           </Button>
-          <Button variant="outline" onClick={exportar} className="gap-2" disabled={isLoading || !escala}>
+          <Button variant="outline" onClick={() => setDialogExportarOpen(true)} className="gap-2" disabled={isLoading || !escala}>
             <Download className="h-4 w-4" />
-            <span className="hidden sm:inline">Exportar Excel</span>
+            <span className="hidden sm:inline">Exportar</span>
           </Button>
           <div className="ml-auto flex items-center gap-2">
             <Button variant="ghost" asChild className="gap-2">
@@ -201,6 +190,15 @@ const Index = () => {
           setDialogGerarOpen(false);
           executarGeracao();
         }}
+      />
+
+      <DialogExportar
+        open={dialogExportarOpen}
+        onClose={() => setDialogExportarOpen(false)}
+        tecnicos={tecnicos}
+        escalas={{ [`${ano}-${mes}`]: escala }}
+        anoAtual={ano}
+        mesAtual={mes}
       />
     </div>
   );
