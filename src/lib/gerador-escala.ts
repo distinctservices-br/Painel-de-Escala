@@ -45,8 +45,12 @@ export function gerarEscala(
 
   // Carry streak from previous month
   const streakEntrada: Record<string, number> = {};
+  const lastFdsRestado: Record<string, number> = {};
+
   if (escalaMesAnterior) {
     const prevNdays = new Date(escalaMesAnterior.ano, escalaMesAnterior.mes, 0).getDate();
+    
+    // Extract streakEntrada
     for (const tec of tecsAtivos) {
       let consec = 0;
       for (let d = prevNdays; d >= 1; d--) {
@@ -56,8 +60,41 @@ export function gerarEscala(
       }
       streakEntrada[tec.id] = consec;
     }
+
+    // Extract or compute lastFdsRestado
+    const savedLastFds = (escalaMesAnterior.celulas as any)["__lastFdsRestado"];
+    if (savedLastFds) {
+      Object.assign(lastFdsRestado, savedLastFds);
+    } else {
+      const prevDias = Array.from({ length: prevNdays }, (_, i) => {
+        const d = i + 1;
+        const js = new Date(escalaMesAnterior.ano, escalaMesAnterior.mes - 1, d).getDay();
+        return { dia: d, wd: js === 0 ? 6 : js - 1 };
+      });
+      const prevSabs = prevDias.filter(x => x.wd === 5).map(x => x.dia);
+      const prevDoms = prevDias.filter(x => x.wd === 6).map(x => x.dia);
+      const prevFdsPares = prevSabs.map((s, i) => ({ sabado: s, domingo: prevDoms[i] }))
+        .filter(p => p.sabado !== undefined && p.domingo !== undefined);
+
+      for (const tec of tecsAtivos) {
+        let lastIdx = -prevFdsPares.length - 1;
+        for (let i = prevFdsPares.length - 1; i >= 0; i--) {
+          const { sabado, domingo } = prevFdsPares[i];
+          const sabStatus = escalaMesAnterior.celulas[`${tec.id}:${sabado}`]?.status;
+          const domStatus = escalaMesAnterior.celulas[`${tec.id}:${domingo}`]?.status;
+          if (sabStatus === "folga" || domStatus === "folga") {
+            lastIdx = i - prevFdsPares.length;
+            break;
+          }
+        }
+        lastFdsRestado[tec.id] = lastIdx;
+      }
+    }
   } else {
-    for (const tec of tecsAtivos) streakEntrada[tec.id] = 0;
+    for (const tec of tecsAtivos) {
+      streakEntrada[tec.id] = 0;
+      lastFdsRestado[tec.id] = -1;
+    }
   }
 
   // Pre-compute all valid options per technician
@@ -69,9 +106,10 @@ export function gerarEscala(
     folgaDoms: Set<number>;
   };
 
-  function buildOptions(tecId: string): Option[] {
+  function buildOptions(tecId: string, lastFdsRestadoMap: Record<string, number>): Option[] {
     const options: Option[] = [];
     const entradaStreak = streakEntrada[tecId] ?? 0;
+    const lastPrev = lastFdsRestadoMap[tecId] ?? -1;
 
     const fdsIndices = Array.from({ length: numFds }, (_, i) => i);
     const completosCombos = getCombinations(fdsIndices, fdsCompletos);
@@ -107,6 +145,7 @@ export function gerarEscala(
           }
         }
 
+        // Check streak including carry from previous month
         let consec = entradaStreak;
         let maxStreak = consec;
         for (const { dia } of dias) {
@@ -114,9 +153,19 @@ export function gerarEscala(
           else { consec++; if (consec > maxStreak) maxStreak = consec; }
         }
 
-        if (maxStreak <= regras.maxDiasConsecutivos) {
-          options.push({ completos, parciais, folgaDias, folgaSabs, folgaDoms });
-        }
+        if (maxStreak > regras.maxDiasConsecutivos) continue;
+
+        // Check gap between last rest of prev month and first rest of this month
+        const allRestFdsIndices = [
+          ...completos,
+          ...Object.keys(parciais).map(Number)
+        ];
+        const firstRestThisMonth = Math.min(...allRestFdsIndices);
+        const gapFds = firstRestThisMonth - lastPrev;
+
+        if (gapFds > 2) continue;
+
+        options.push({ completos, parciais, folgaDias, folgaSabs, folgaDoms });
       }
     }
     return options;
@@ -134,7 +183,7 @@ export function gerarEscala(
   function solve(seed: number): { tec: Tecnico; opt: Option }[] | null {
     const allOptions = tecsAtivos.map(tec => ({
       tec,
-      opts: shuffle(buildOptions(tec.id), seed + tecsAtivos.indexOf(tec) * 7),
+      opts: shuffle(buildOptions(tec.id, lastFdsRestado), seed + tecsAtivos.indexOf(tec) * 7),
     }));
 
     allOptions.sort((a, b) => a.opts.length - b.opts.length);
@@ -202,6 +251,7 @@ export function gerarEscala(
 
   const celulas: Record<string, CelulaEscala> = {};
   const savedStreak = { ...streakEntrada };
+  const lastFdsRestadoFinal: Record<string, number> = {};
 
   for (const { tec, opt } of result) {
     let workIndex = 0;
@@ -216,8 +266,18 @@ export function gerarEscala(
       if (!isFolga) workIndex++;
       celulas[`${tec.id}:${dia}`] = { status, hub };
     }
+
+    // Calculate last rest weekend of THIS month for the next month's carry-over
+    const allRestFdsIndices = [
+      ...opt.completos,
+      ...Object.keys(opt.parciais).map(Number)
+    ];
+    const lastRestThisMonth = Math.max(...allRestFdsIndices);
+    lastFdsRestadoFinal[tec.id] = lastRestThisMonth - numFds;
   }
 
   celulas["__streakEntrada"] = savedStreak as any;
+  celulas["__lastFdsRestado"] = lastFdsRestadoFinal as any;
+  
   return { ano, mes, celulas, streakEntrada: savedStreak };
 }
