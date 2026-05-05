@@ -44,8 +44,6 @@ function validarConfiguracoes(
   const maxFolgasPorFds = numTecnicosAtivos - regras.minTrabalhandoFimSemana;
   const totalFolgasNecessarias = numTecnicosAtivos * regras.folgasSabadoPorTecnico;
   
-  // Regra 1: Viabilidade de cobertura mínima
-  // Em média 4 fins de semana por mês
   const avgFds = 4.3;
   const maxFolgasPossiveis = Math.floor(avgFds * maxFolgasPorFds);
 
@@ -98,7 +96,6 @@ const Configuracoes = () => {
       return;
     }
 
-    // Sincroniza folgasDomingoPorTecnico com folgasSabadoPorTecnico
     const regrasParaSalvar = {
       ...regrasLocal,
       folgasDomingoPorTecnico: regrasLocal.folgasSabadoPorTecnico
@@ -278,10 +275,9 @@ const Configuracoes = () => {
 
           <TabsContent value="sobre" className="mt-6 max-w-2xl space-y-4 text-sm">
             <div>
-              <h2 className="font-medium">Regras 6x1</h2>
+              <h2 className="font-medium">Gerador de Escala</h2>
               <p className="mt-1 text-muted-foreground">
-                A escala 6x1 prevê seis dias de trabalho seguidos por um dia de
-                folga. Este painel ajuda a equilibrar folgas em sábados e
+                Este painel ajuda a equilibrar folgas em sábados e
                 domingos, garantir cobertura mínima nos finais de semana e
                 respeitar o limite de dias consecutivos trabalhados.
               </p>

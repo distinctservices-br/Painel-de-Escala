@@ -126,10 +126,7 @@ const Index = () => {
         <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between gap-4 px-4 md:px-6">
           <div className="flex items-center gap-3 min-w-0">
             <Link to="/" className="flex items-center gap-2 min-w-0">
-              <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md bg-primary text-primary-foreground text-xs font-medium">
-                6
-              </div>
-              <span className="truncate text-sm font-medium">Escala 6x1</span>
+              <span className="truncate text-sm font-medium">Gerador de Escala</span>
             </Link>
           </div>
           <NavegacaoMes ano={ano} mes={mes} onChange={setMes} />

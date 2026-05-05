@@ -5,16 +5,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { LogIn, UserPlus, Loader2 } from "lucide-react";
+import { LogIn, Loader2 } from "lucide-react";
 
 const Login = () => {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
-  const [isSignUp, setIsSignUp] = useState(false);
   const navigate = useNavigate();
 
-  // Redireciona se já estiver logado
   useEffect(() => {
     supabase.auth.getSession().then(({ data: { session } }) => {
       if (session) navigate("/");
@@ -34,21 +32,11 @@ const Login = () => {
     setLoading(true);
 
     try {
-      if (isSignUp) {
-        const { error } = await supabase.auth.signUp({
-          email,
-          password,
-        });
-        if (error) throw error;
-        toast.success("Conta criada!", { description: "Verifique seu e-mail para confirmar o cadastro." });
-      } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email,
-          password,
-        });
-        if (error) throw error;
-        // O onAuthStateChange no useEffect cuidará do redirecionamento
-      }
+      const { error } = await supabase.auth.signInWithPassword({
+        email,
+        password,
+      });
+      if (error) throw error;
     } catch (error: any) {
       toast.error("Erro na autenticação", { description: error.message });
     } finally {
@@ -60,16 +48,11 @@ const Login = () => {
     <div className="flex min-h-screen items-center justify-center bg-background p-4">
       <div className="w-full max-w-sm space-y-6 rounded-xl border bg-card p-8 shadow-sm">
         <div className="space-y-2 text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-primary text-primary-foreground text-xl font-bold">
-            6
-          </div>
           <h1 className="text-2xl font-semibold tracking-tight">
-            {isSignUp ? "Criar conta" : "Escala 6x1"}
+            Gerador de Escala
           </h1>
           <p className="text-sm text-muted-foreground">
-            {isSignUp 
-              ? "Preencha os dados para começar" 
-              : "Entre com suas credenciais para acessar"}
+            Entre com suas credenciais para acessar
           </p>
         </div>
 
@@ -101,27 +84,12 @@ const Login = () => {
           <Button type="submit" className="w-full gap-2" disabled={loading}>
             {loading ? (
               <Loader2 className="h-4 w-4 animate-spin" />
-            ) : isSignUp ? (
-              <UserPlus className="h-4 w-4" />
             ) : (
               <LogIn className="h-4 w-4" />
             )}
-            {loading ? "Processando..." : isSignUp ? "Cadastrar" : "Entrar"}
+            {loading ? "Processando..." : "Entrar"}
           </Button>
         </form>
-
-        <div className="text-center">
-          <button
-            type="button"
-            onClick={() => setIsSignUp(!isSignUp)}
-            className="text-sm text-primary hover:underline"
-            disabled={loading}
-          >
-            {isSignUp 
-              ? "Já tem uma conta? Entre aqui" 
-              : "Não tem uma conta? Cadastre-se"}
-          </button>
-        </div>
       </div>
     </div>
   );
