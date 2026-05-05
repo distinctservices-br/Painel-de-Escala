@@ -103,123 +103,149 @@ export function EscalaCelula({
     setEditingLojas(false);
   };
 
+  const stopPropagation = (e: React.SyntheticEvent | React.PointerEvent | React.MouseEvent | React.TouchEvent) => {
+    e.stopPropagation();
+  };
+
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
         <div 
           className={cn(
-            "relative min-h-[72px] w-[64px] select-none cursor-pointer transition-colors duration-150 outline-none",
+            "relative flex flex-col w-[64px] min-h-[72px] select-none transition-colors duration-150 outline-none",
             "border-r border-b border-border last:border-r-0",
-            "flex flex-col items-center justify-center gap-1.5 px-1 py-2",
             "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:z-10",
             isWeekend && isTrabalho && "bg-weekend",
             isProblema && "ring-2 ring-destructive ring-inset z-10",
             isFolgaInvalida && "ring-2 ring-red-500 ring-inset z-10"
           )}
-          onClick={handleStatusClick}
         >
-          {/* Row 1: status badge */}
-          <span className={cn(
-            "text-sm font-semibold leading-none px-2 py-1 rounded",
-            isFolga && "bg-rose-900/60 text-rose-300",
-            isPlantao && "bg-amber-900/60 text-amber-300",
-            isTrabalho && "text-zinc-500 dark:text-zinc-400",
-            status === "exaustao" && "bg-blue-900/60 text-blue-300"
-          )}>
-            {STATUS_GLYPH[status]}
-          </span>
+          {/* Zone 1: Status area — top portion, triggers status toggle */}
+          <div
+            className="flex items-center justify-center flex-1 cursor-pointer"
+            onClick={handleStatusClick}
+          >
+            <span className={cn(
+              "text-sm font-semibold leading-none px-2 py-1 rounded",
+              isFolga && "bg-rose-900/60 text-rose-300",
+              isPlantao && "bg-amber-900/60 text-amber-300",
+              isTrabalho && "text-zinc-500 dark:text-zinc-400",
+              status === "exaustao" && "bg-blue-900/60 text-blue-300"
+            )}>
+              {STATUS_GLYPH[status]}
+            </span>
+          </div>
 
-          {/* Row 2: store chip — only on working/plantao days */}
+          {/* Zone 2: Store area — bottom portion, isolated from Zone 1 */}
           {!isFolga && (
-            <Popover open={editingLojas} onOpenChange={setEditingLojas}>
-              <PopoverTrigger asChild>
-                <button
-                  type="button"
-                  onClick={(e) => { e.stopPropagation(); setEditingLojas(true); }}
-                  title={lojas.length > 0 ? lojas.join(", ") : "Clique para definir loja"}
-                  className={cn(
-                    "flex items-center justify-center gap-0.5 max-w-full",
-                    "text-[11px] leading-none font-medium",
-                    "px-1.5 py-0.5 rounded-sm border",
-                    "transition-colors duration-100",
-                    lojas.length > 0
-                      ? "border-zinc-300 dark:border-zinc-600 text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500"
-                      : "border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-400 dark:text-zinc-600 hover:border-zinc-400 dark:hover:border-zinc-500 hover:text-zinc-500 dark:hover:text-zinc-400",
-                  )}
+            <div
+              className="flex justify-center pb-1.5"
+              onClick={stopPropagation}
+              onMouseDown={stopPropagation}
+              onMouseUp={stopPropagation}
+              onPointerDown={stopPropagation}
+              onPointerUp={stopPropagation}
+              onTouchStart={stopPropagation}
+              onTouchEnd={stopPropagation}
+            >
+              <Popover open={editingLojas} onOpenChange={setEditingLojas}>
+                <PopoverTrigger asChild>
+                  <button
+                    type="button"
+                    title={lojas.length > 0 ? lojas.join(", ") : "Clique para definir loja"}
+                    className={cn(
+                      "flex items-center justify-center gap-0.5 max-w-full",
+                      "text-[11px] leading-none font-medium",
+                      "px-1.5 py-0.5 rounded-sm border",
+                      "transition-colors duration-100",
+                      lojas.length > 0
+                        ? "border-zinc-300 dark:border-zinc-600 text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500"
+                        : "border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-400 dark:text-zinc-600 hover:border-zinc-400 dark:hover:border-zinc-500 hover:text-zinc-500 dark:hover:text-zinc-400",
+                    )}
+                  >
+                    {lojas.length > 0 ? (
+                      <>
+                        <span className="truncate max-w-[52px] inline-block">
+                          {lojas[0].length > 8 ? lojas[0].slice(0, 8) + "…" : lojas[0]}
+                        </span>
+                        {lojas.length > 1 && (
+                          <span className="shrink-0 text-zinc-400 dark:text-zinc-500 ml-0.5">+{lojas.length - 1}</span>
+                        )}
+                      </>
+                    ) : (
+                      <span>+loja</span>
+                    )}
+                  </button>
+                </PopoverTrigger>
+                <PopoverContent 
+                  className="w-64 p-3" 
+                  side="bottom" 
+                  align="center"
+                  onOpenAutoFocus={(e) => e.preventDefault()}
+                  onCloseAutoFocus={(e) => e.preventDefault()}
+                  onInteractOutside={(e) => {
+                    e.stopPropagation();
+                  }}
                 >
-                  {lojas.length > 0 ? (
-                    <>
-                      <span className="truncate max-w-[52px]">
-                        {lojas[0].length > 8 ? lojas[0].slice(0, 8) + "…" : lojas[0]}
-                      </span>
-                      {lojas.length > 1 && (
-                        <span className="shrink-0 text-zinc-400 dark:text-zinc-500">+{lojas.length - 1}</span>
-                      )}
-                    </>
-                  ) : (
-                    <span>+loja</span>
-                  )}
-                </button>
-              </PopoverTrigger>
-              <PopoverContent className="w-64 p-3" side="bottom" align="center">
-                <div className="space-y-3">
-                  <p className="text-xs font-medium text-muted-foreground">
-                    Lojas — {tecnico.nome}, dia {dia}/{mes}
-                  </p>
+                  <div className="space-y-3">
+                    <p className="text-xs font-medium text-muted-foreground">
+                      Lojas — {tecnico.nome}, dia {dia}/{mes}
+                    </p>
 
-                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1 scrollbar-thin">
-                    {tecnico.hubs.map(hub => (
-                      <label key={hub} className="flex items-center gap-2 cursor-pointer hover:bg-secondary/50 p-1 rounded transition-colors">
-                        <Checkbox
-                          checked={lojas.includes(hub)}
-                          onCheckedChange={() => toggleLoja(hub)}
-                        />
-                        <span className="text-sm">{hub}</span>
-                      </label>
-                    ))}
-                  </div>
-
-                  <div className="flex gap-1">
-                    <Input
-                      placeholder="Outra loja..."
-                      value={customLoja}
-                      onChange={e => setCustomLoja(e.target.value)}
-                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustomLoja(); } }}
-                      className="h-7 text-xs"
-                    />
-                    <Button size="sm" variant="outline" onClick={addCustomLoja} className="h-7 px-2 text-xs">
-                      +
-                    </Button>
-                  </div>
-
-                  {lojas.filter(l => !tecnico.hubs.includes(l)).length > 0 && (
-                    <div className="flex flex-wrap gap-1">
-                      {lojas.filter(l => !tecnico.hubs.includes(l)).map(l => (
-                        <Badge key={l} variant="secondary" className="gap-1 text-[10px] py-0 h-5">
-                          {l}
-                          <button onClick={() => removeLoja(l)} className="hover:text-destructive">×</button>
-                        </Badge>
+                    <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1 scrollbar-thin">
+                      {tecnico.hubs.map(hub => (
+                        <label key={hub} className="flex items-center gap-2 cursor-pointer hover:bg-secondary/50 p-1 rounded transition-colors">
+                          <Checkbox
+                            checked={lojas.includes(hub)}
+                            onCheckedChange={() => toggleLoja(hub)}
+                          />
+                          <span className="text-sm">{hub}</span>
+                        </label>
                       ))}
                     </div>
-                  )}
 
-                  <div className="flex gap-1 pt-1">
-                    <Button size="sm" className="flex-1 h-7 text-xs" onClick={() => setEditingLojas(false)}>
-                      Fechar
-                    </Button>
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      className="h-7 text-xs px-2"
-                      onClick={handleResetToDefault}
-                      title="Voltar ao padrão do dia da semana"
-                    >
-                      ↺
-                    </Button>
+                    <div className="flex gap-1">
+                      <Input
+                        placeholder="Outra loja..."
+                        value={customLoja}
+                        onChange={e => setCustomLoja(e.target.value)}
+                        onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustomLoja(); } }}
+                        className="h-7 text-xs"
+                      />
+                      <Button size="sm" variant="outline" onClick={addCustomLoja} className="h-7 px-2 text-xs">
+                        +
+                      </Button>
+                    </div>
+
+                    {lojas.filter(l => !tecnico.hubs.includes(l)).length > 0 && (
+                      <div className="flex flex-wrap gap-1">
+                        {lojas.filter(l => !tecnico.hubs.includes(l)).map(l => (
+                          <Badge key={l} variant="secondary" className="gap-1 text-[10px] py-0 h-5">
+                            {l}
+                            <button onClick={() => removeLoja(l)} className="hover:text-destructive">×</button>
+                          </Badge>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="flex gap-1 pt-1">
+                      <Button size="sm" className="flex-1 h-7 text-xs" onClick={() => setEditingLojas(false)}>
+                        Fechar
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        className="h-7 text-xs px-2"
+                        onClick={handleResetToDefault}
+                        title="Voltar ao padrão do dia da semana"
+                      >
+                        ↺
+                      </Button>
+                    </div>
                   </div>
-                </div>
-              </PopoverContent>
-            </Popover>
+                </PopoverContent>
+              </Popover>
+            </div>
           )}
         </div>
       </ContextMenuTrigger>
