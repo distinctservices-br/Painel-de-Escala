@@ -56,8 +56,8 @@ export function EscalaTabela({
       <div className="overflow-x-auto scrollbar-thin">
         <div className="inline-block min-w-full align-top">
           {/* Header */}
-          <div className="flex sticky top-0 z-20 bg-card border-b border-border">
-            <div className="sticky left-0 z-30 w-36 shrink-0 border-r border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground">
+          <div className="flex sticky top-0 z-20 bg-card border-b border-border h-12">
+            <div className="sticky left-0 z-30 w-[140px] shrink-0 border-r border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground flex items-center">
               Técnico
             </div>
             {dias.map(({ dia, wd }) => {
@@ -66,12 +66,12 @@ export function EscalaTabela({
                 <div
                   key={dia}
                   className={cn(
-                    "h-12 w-9 shrink-0 border-r border-border last:border-r-0 flex flex-col items-center justify-center text-[10px] uppercase tracking-wide",
+                    "w-[64px] shrink-0 border-r border-border last:border-r-0 flex flex-col items-center justify-center uppercase tracking-wide",
                     isWeekend ? "bg-weekend text-foreground/70" : "text-muted-foreground"
                   )}
                 >
-                  <span>{nomeDia(wd)}</span>
-                  <span className="text-xs font-medium tabular-nums text-foreground">
+                  <span className="text-xs">{nomeDia(wd)}</span>
+                  <span className="text-sm font-medium tabular-nums text-foreground">
                     {dia}
                   </span>
                 </div>
@@ -88,13 +88,13 @@ export function EscalaTabela({
                   type="button"
                   onClick={() => onSelecionarTecnico(tec.id)}
                   className={cn(
-                    "sticky left-0 z-10 w-36 shrink-0 border-r border-b border-border bg-card px-3 py-2 text-left text-sm font-medium hover:bg-secondary transition-colors",
+                    "sticky left-0 z-10 w-[140px] shrink-0 border-r border-b border-border bg-card px-3 py-2 text-left hover:bg-secondary transition-colors",
                     seqProblema && "text-destructive"
                   )}
                   aria-label={`Abrir detalhes de ${tec.nome}`}
                 >
-                  <div className="truncate">{tec.nome}</div>
-                  <div className="truncate text-[10px] font-normal text-muted-foreground">
+                  <div className="truncate text-sm font-medium">{tec.nome}</div>
+                  <div className="truncate text-xs font-normal text-muted-foreground">
                     {tec.horarioPadrao}
                   </div>
                 </button>
