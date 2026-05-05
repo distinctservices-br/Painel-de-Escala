@@ -20,13 +20,6 @@ import { useRegras } from "@/hooks/use-regras";
 import { REGRAS_PADRAO } from "@/lib/types";
 import { getLojasParaDia } from "@/lib/lojas-utils";
 
-const STATUS_LABEL: Record<StatusDia, string> = {
-  trabalho: "Trabalho",
-  folga: "Folga",
-  plantao: "Plantão",
-  exaustao: "Exaustão",
-};
-
 const STATUS_GLYPH: Record<StatusDia, string> = {
   trabalho: "·",
   folga: "F",
@@ -82,20 +75,6 @@ export function EscalaCelula({
   const lojas = getLojasParaDia(tecnico, dia, ano, mes, celula);
   const isFolgaInvalida = !isWeekend && isFolga && regras.folgaApenasFds;
 
-  const baseClasses = cn(
-    "relative min-h-[48px] w-9 select-none cursor-pointer transition-colors duration-150 outline-none",
-    "border-r border-b border-border last:border-r-0",
-    "flex flex-col items-center justify-center gap-0.5 px-1 py-1",
-    "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:z-10",
-    isWeekend && isTrabalho && "bg-weekend",
-    !isWeekend && isTrabalho && "text-zinc-400 dark:text-zinc-600",
-    isFolga && "bg-status-folga-bg text-status-folga-fg",
-    isPlantao && "bg-status-plantao-bg text-status-plantao-fg",
-    status === "exaustao" && "bg-status-exaustao-bg text-status-exaustao-fg",
-    isProblema && "ring-2 ring-destructive ring-inset z-10",
-    isFolgaInvalida && "ring-2 ring-red-500 ring-inset z-10"
-  );
-
   const handleStatusClick = () => {
     onChange({ status: ciclar(status, isWeekend, regras.folgaApenasFds) });
   };
@@ -127,27 +106,60 @@ export function EscalaCelula({
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <div className={baseClasses} onClick={handleStatusClick}>
-          <span className="text-xs font-medium leading-none">
+        <div 
+          className={cn(
+            "relative min-h-[52px] w-9 select-none cursor-pointer transition-colors duration-150 outline-none",
+            "border-r border-b border-border last:border-r-0",
+            "flex flex-col items-center justify-center gap-0.5 px-0.5 py-1",
+            "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:z-10",
+            isWeekend && isTrabalho && "bg-weekend",
+            isProblema && "ring-2 ring-destructive ring-inset z-10",
+            isFolgaInvalida && "ring-2 ring-red-500 ring-inset z-10"
+          )}
+          onClick={handleStatusClick}
+        >
+          {/* Row 1: status badge */}
+          <span className={cn(
+            "text-[10px] font-semibold leading-none px-1.5 py-0.5 rounded",
+            isFolga && "bg-rose-900/60 text-rose-300",
+            isPlantao && "bg-amber-900/60 text-amber-300",
+            isTrabalho && "text-zinc-500 dark:text-zinc-400",
+            status === "exaustao" && "bg-blue-900/60 text-blue-300"
+          )}>
             {STATUS_GLYPH[status]}
           </span>
 
+          {/* Row 2: store chip — only on working/plantao days */}
           {!isFolga && (
             <Popover open={editingLojas} onOpenChange={setEditingLojas}>
               <PopoverTrigger asChild>
-                <span
+                <button
+                  type="button"
+                  onClick={(e) => { e.stopPropagation(); setEditingLojas(true); }}
+                  title={lojas.length > 0 ? lojas.join(", ") : "Clique para definir loja"}
                   className={cn(
-                    "text-[10px] leading-none text-center max-w-[32px] truncate cursor-text",
-                    isPlantao ? "text-amber-400/70" : "text-zinc-400"
+                    "flex items-center justify-center gap-0.5 max-w-full",
+                    "text-[9px] leading-none font-medium",
+                    "px-1 py-0.5 rounded-sm border",
+                    "transition-colors duration-100",
+                    lojas.length > 0
+                      ? "border-zinc-300 dark:border-zinc-600 text-zinc-700 dark:text-zinc-300 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 hover:border-zinc-400 dark:hover:border-zinc-500"
+                      : "border-dashed border-zinc-300 dark:border-zinc-700 text-zinc-400 dark:text-zinc-600 hover:border-zinc-400 dark:hover:border-zinc-500 hover:text-zinc-500 dark:hover:text-zinc-400",
                   )}
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setEditingLojas(true);
-                  }}
-                  title={lojas.join(", ")}
                 >
-                  {lojas.length === 0 ? "—" : lojas.length === 1 ? lojas[0] : `${lojas[0]} +${lojas.length - 1}`}
-                </span>
+                  {lojas.length > 0 ? (
+                    <>
+                      <span className="truncate max-w-[32px]">
+                        {lojas[0].length > 6 ? lojas[0].slice(0, 6) + "…" : lojas[0]}
+                      </span>
+                      {lojas.length > 1 && (
+                        <span className="shrink-0 text-zinc-400 dark:text-zinc-500">+{lojas.length - 1}</span>
+                      )}
+                    </>
+                  ) : (
+                    <span>+loja</span>
+                  )}
+                </button>
               </PopoverTrigger>
               <PopoverContent className="w-64 p-3" side="bottom" align="center">
                 <div className="space-y-3">

@@ -116,7 +116,7 @@ const Configuracoes = () => {
   return (
     <div className="min-h-screen bg-background">
       <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-[1200px] items-center justify-between gap-4 px-4 md:px-6">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-4 px-3">
           <div className="flex items-center gap-3">
             <Button variant="ghost" size="icon" asChild className="h-9 w-9" aria-label="Voltar">
               <Link to="/">
@@ -129,7 +129,7 @@ const Configuracoes = () => {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1200px] px-4 py-6 md:px-6 md:py-8">
+      <main className="mx-auto max-w-[1600px] px-3 py-6 md:py-8">
         <Tabs defaultValue="tecnicos">
           <TabsList>
             <TabsTrigger value="tecnicos">Técnicos</TabsTrigger>
@@ -152,7 +152,7 @@ const Configuracoes = () => {
                 <Plus className="h-4 w-4" /> Adicionar técnico
               </Button>
             </div>
-            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-3">
               {tecnicos.map((t) => (
                 <div key={t.id} className="rounded-xl border bg-card p-4">
                   <div className="flex items-start justify-between gap-2">

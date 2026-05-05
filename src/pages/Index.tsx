@@ -123,7 +123,7 @@ const Index = () => {
     <div className="min-h-screen bg-background">
       {/* Header */}
       <header className="sticky top-0 z-40 border-b border-border bg-background/80 backdrop-blur-sm">
-        <div className="mx-auto flex h-14 max-w-[1400px] items-center justify-between gap-4 px-4 md:px-6">
+        <div className="mx-auto flex h-14 max-w-[1600px] items-center justify-between gap-4 px-3">
           <div className="flex items-center gap-3 min-w-0">
             <Link to="/" className="flex items-center gap-2 min-w-0">
               <span className="truncate text-sm font-medium">Gerador de Escala</span>
@@ -136,7 +136,7 @@ const Index = () => {
         </div>
       </header>
 
-      <main className="mx-auto max-w-[1400px] px-4 py-6 md:px-6 md:py-8 space-y-6">
+      <main className="mx-auto max-w-[1600px] px-3 py-6 md:py-8 space-y-6">
         {/* Action bar */}
         <div className="flex flex-wrap items-center gap-2">
           <Button onClick={() => setDialogGerarOpen(true)} className="gap-2" disabled={isLoading}>
