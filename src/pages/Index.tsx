@@ -133,7 +133,7 @@ const Index = () => {
             <span className="hidden sm:inline">Gerar escala automática</span>
             <span className="sm:hidden">Gerar</span>
           </Button>
-          <Button variant="outline" onClick={() => setDialogExportarOpen(true)} className="gap-2" disabled={isLoading || !escala}>
+          <Button variant="outline" onClick={() => setDialogExportarOpen(true)} className="gap-2" disabled={isLoading}>
             <Download className="h-4 w-4" />
             <span className="hidden sm:inline">Exportar</span>
           </Button>
@@ -196,7 +196,6 @@ const Index = () => {
         open={dialogExportarOpen}
         onClose={() => setDialogExportarOpen(false)}
         tecnicos={tecnicos}
-        escalas={{ [`${ano}-${mes}`]: escala }}
         anoAtual={ano}
         mesAtual={mes}
       />

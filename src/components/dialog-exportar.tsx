@@ -1,16 +1,17 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Download } from "lucide-react";
+import { Download, Loader2 } from "lucide-react";
 import { Tecnico, EscalaMensal } from "@/lib/types";
 import { exportarExcel } from "@/lib/export-excel";
 import { gerarPngTecnico } from "@/lib/export-png";
+import { getEscala } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 
 const MESES = [
@@ -22,23 +23,43 @@ type Props = {
   open: boolean;
   onClose: () => void;
   tecnicos: Tecnico[];
-  escalas: Record<string, EscalaMensal | null>;
   anoAtual: number;
   mesAtual: number;
 };
 
-export function DialogExportar({ open, onClose, tecnicos, escalas, anoAtual, mesAtual }: Props) {
+export function DialogExportar({ open, onClose, tecnicos, anoAtual, mesAtual }: Props) {
   const [formato, setFormato] = useState<"excel" | "png">("excel");
   const [ano, setAno] = useState(anoAtual);
   const [mes, setMes] = useState(mesAtual);
+  const [escala, setEscala] = useState<EscalaMensal | null>(null);
+  const [loadingEscala, setLoadingEscala] = useState(false);
+  
   const tecsAtivos = tecnicos.filter(t => t.ativo);
   const [tecsSelecionados, setTecsSelecionados] = useState<string[]>(
     tecsAtivos.map(t => t.id)
   );
   const [loading, setLoading] = useState(false);
 
-  const escalaKey = `${ano}-${mes}`;
-  const escala = escalas[escalaKey];
+  // Busca a escala sempre que o mês ou ano mudar
+  useEffect(() => {
+    if (!open) return;
+    
+    let cancelled = false;
+    setEscala(null);
+    setLoadingEscala(true);
+
+    getEscala(ano, mes).then(result => {
+      if (!cancelled) {
+        setEscala(result);
+        setLoadingEscala(false);
+      }
+    }).catch(() => {
+      if (!cancelled) setLoadingEscala(false);
+    });
+
+    return () => { cancelled = true; };
+  }, [ano, mes, open]);
+
   const tecPngSelecionado = tecsSelecionados[0] ?? tecsAtivos[0]?.id ?? "";
 
   function toggleTec(id: string) {
@@ -118,8 +139,22 @@ export function DialogExportar({ open, onClose, tecnicos, escalas, anoAtual, mes
                 </SelectContent>
               </Select>
             </div>
-            {!escala && (
-              <p className="text-xs text-amber-500">Nenhuma escala gerada para este período.</p>
+            
+            {loadingEscala && (
+              <div className="flex items-center gap-2 text-xs text-zinc-500 mt-1">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Verificando escala...
+              </div>
+            )}
+            {!loadingEscala && !escala && (
+              <p className="text-xs text-amber-500 mt-1">
+                Nenhuma escala gerada para {MESES[mes - 1]}/{ano}.
+              </p>
+            )}
+            {!loadingEscala && escala && (
+              <p className="text-xs text-emerald-500 mt-1">
+                Escala disponível para exportação.
+              </p>
             )}
           </div>
 
@@ -164,7 +199,7 @@ export function DialogExportar({ open, onClose, tecnicos, escalas, anoAtual, mes
             </div>
           </div>
 
-          <Button className="w-full" onClick={handleExportar} disabled={!escala || tecsSelecionados.length === 0 || loading}>
+          <Button className="w-full" onClick={handleExportar} disabled={!escala || tecsSelecionados.length === 0 || loading || loadingEscala}>
             <Download className="w-4 h-4 mr-2" />
             {loading ? "Gerando..." : `Exportar ${formato === "excel" ? "Excel" : "PNG"}`}
           </Button>
