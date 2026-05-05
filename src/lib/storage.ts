@@ -17,7 +17,8 @@ export async function getTecnicos(): Promise<Tecnico[]> {
     nome: t.nome,
     horarioPadrao: t.horario_padrao,
     hubs: t.hubs,
-    ativo: t.ativo
+    ativo: t.ativo,
+    lojasPorDia: t.lojas_por_dia ?? {}
   }));
 }
 
@@ -31,6 +32,7 @@ export async function saveTecnico(tecnico: Partial<Tecnico> & { id?: string }) {
     horario_padrao: tecnico.horarioPadrao,
     hubs: tecnico.hubs,
     ativo: tecnico.ativo,
+    lojas_por_dia: tecnico.lojasPorDia,
   };
 
   if (tecnico.id && tecnico.id.length > 20) { // UUID check
@@ -71,6 +73,7 @@ export async function getEscala(ano: number, mes: number): Promise<EscalaMensal 
   const streakEntrada = celulas["__streakEntrada"] as Record<string, number> | undefined;
   const celulasLimpas = { ...celulas };
   delete celulasLimpas["__streakEntrada"];
+  delete celulasLimpas["__lastFdsRestado"];
 
   return {
     ano: data.ano,

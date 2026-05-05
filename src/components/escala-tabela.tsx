@@ -12,6 +12,7 @@ export function EscalaTabela({
   issues,
   onSelecionarTecnico,
   onCelulaChange,
+  onLojasChange,
 }: {
   ano: number;
   mes: number;
@@ -20,6 +21,7 @@ export function EscalaTabela({
   issues: ValidationIssue[];
   onSelecionarTecnico: (id: string) => void;
   onCelulaChange: (tecId: string, dia: number, patch: Partial<CelulaEscala>) => void;
+  onLojasChange: (tecId: string, dia: number, novasLojas: string[]) => void;
 }) {
   const ativos = tecnicos.filter((t) => t.ativo);
   const nd = diasNoMes(ano, mes);
@@ -107,10 +109,13 @@ export function EscalaTabela({
                       key={dia}
                       tecnico={tec}
                       dia={dia}
+                      ano={ano}
+                      mes={mes}
                       isWeekend={isWeekend}
                       celula={celula}
                       isProblema={isProblema}
                       onChange={(patch) => onCelulaChange(tec.id, dia, patch)}
+                      onLojasChange={(novasLojas) => onLojasChange(tec.id, dia, novasLojas)}
                     />
                   );
                 })}

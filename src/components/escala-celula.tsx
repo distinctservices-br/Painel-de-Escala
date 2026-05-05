@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { CelulaEscala, StatusDia, Tecnico } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
@@ -6,8 +7,18 @@ import {
   ContextMenuItem,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+} from "@/components/ui/popover";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { useRegras } from "@/hooks/use-regras";
 import { REGRAS_PADRAO } from "@/lib/types";
+import { getLojasParaDia } from "@/lib/lojas-utils";
 
 const STATUS_LABEL: Record<StatusDia, string> = {
   trabalho: "Trabalho",
@@ -29,9 +40,7 @@ function ciclar(status: StatusDia, isFds: boolean, folgaApenasFds: boolean): Sta
     return "folga";
   }
   
-  // Dias úteis
   if (folgaApenasFds) {
-    // Se folga apenas no FDS, cicla apenas entre trabalho e exaustão
     return status === "trabalho" ? "exaustao" : "trabalho";
   }
   
@@ -43,63 +52,164 @@ function ciclar(status: StatusDia, isFds: boolean, folgaApenasFds: boolean): Sta
 export function EscalaCelula({
   tecnico,
   dia,
+  ano,
+  mes,
   isWeekend,
   celula,
   isProblema,
   onChange,
+  onLojasChange,
 }: {
   tecnico: Tecnico;
   dia: number;
+  ano: number;
+  mes: number;
   isWeekend: boolean;
   celula: CelulaEscala;
   isProblema?: boolean;
   onChange: (patch: Partial<CelulaEscala>) => void;
+  onLojasChange: (novasLojas: string[]) => void;
 }) {
   const { regras = REGRAS_PADRAO } = useRegras();
-  const status = celula.status;
+  const [editingLojas, setEditingLojas] = useState(false);
+  const [customLoja, setCustomLoja] = useState("");
   
-  // Verifica se é uma folga inválida em dia útil
-  const isFolgaInvalida = !isWeekend && status === "folga" && regras.folgaApenasFds;
+  const status = celula.status;
+  const isFolga = status === "folga";
+  const isPlantao = status === "plantao";
+  const isTrabalho = status === "trabalho";
+  
+  const lojas = getLojasParaDia(tecnico, dia, ano, mes, celula);
+  const isFolgaInvalida = !isWeekend && isFolga && regras.folgaApenasFds;
 
   const baseClasses = cn(
-    "relative h-9 w-9 select-none cursor-pointer transition-colors duration-150 outline-none",
+    "relative min-h-[48px] w-9 select-none cursor-pointer transition-colors duration-150 outline-none",
     "border-r border-b border-border last:border-r-0",
-    "flex items-center justify-center text-xs font-medium tabular-nums",
+    "flex flex-col items-center justify-center gap-0.5 px-1 py-1",
     "focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset focus-visible:z-10",
-    isWeekend && status === "trabalho" && "bg-weekend",
-    !isWeekend && status === "trabalho" && "text-zinc-400 dark:text-zinc-600",
-    status === "folga" && "bg-status-folga-bg text-status-folga-fg",
-    status === "plantao" && "bg-status-plantao-bg text-status-plantao-fg",
+    isWeekend && isTrabalho && "bg-weekend",
+    !isWeekend && isTrabalho && "text-zinc-400 dark:text-zinc-600",
+    isFolga && "bg-status-folga-bg text-status-folga-fg",
+    isPlantao && "bg-status-plantao-bg text-status-plantao-fg",
     status === "exaustao" && "bg-status-exaustao-bg text-status-exaustao-fg",
     isProblema && "ring-2 ring-destructive ring-inset z-10",
     isFolgaInvalida && "ring-2 ring-red-500 ring-inset z-10"
   );
 
-  const ariaLabel = `${tecnico.nome}, dia ${dia}, ${STATUS_LABEL[status]}${
-    celula.hub ? `, ${celula.hub}` : ""
-  }`;
-
-  const handleClick = () => {
-    onChange({ status: ciclar(status, isWeekend, regras.folgaApenasFds), hub: celula.hub });
+  const handleStatusClick = () => {
+    onChange({ status: ciclar(status, isWeekend, regras.folgaApenasFds) });
   };
 
-  const title = isFolgaInvalida 
-    ? "Folgas são permitidas apenas nos fins de semana"
-    : `${STATUS_LABEL[status]}${celula.hub ? ` — ${celula.hub}` : ""}`;
+  const toggleLoja = (hub: string) => {
+    const current = lojas.includes(hub)
+      ? lojas.filter(l => l !== hub)
+      : [...lojas, hub];
+    onLojasChange(current);
+  };
+
+  const addCustomLoja = () => {
+    const val = customLoja.trim();
+    if (val && !lojas.includes(val)) {
+      onLojasChange([...lojas, val]);
+      setCustomLoja("");
+    }
+  };
+
+  const removeLoja = (l: string) => {
+    onLojasChange(lojas.filter(x => x !== l));
+  };
+
+  const handleResetToDefault = () => {
+    onChange({ lojasOverride: null });
+    setEditingLojas(false);
+  };
 
   return (
     <ContextMenu>
       <ContextMenuTrigger asChild>
-        <button
-          type="button"
-          role="gridcell"
-          aria-label={ariaLabel}
-          onClick={handleClick}
-          className={baseClasses}
-          title={title}
-        >
-          {STATUS_GLYPH[status]}
-        </button>
+        <div className={baseClasses} onClick={handleStatusClick}>
+          <span className="text-xs font-medium leading-none">
+            {STATUS_GLYPH[status]}
+          </span>
+
+          {!isFolga && (
+            <Popover open={editingLojas} onOpenChange={setEditingLojas}>
+              <PopoverTrigger asChild>
+                <span
+                  className={cn(
+                    "text-[10px] leading-none text-center max-w-[32px] truncate cursor-text",
+                    isPlantao ? "text-amber-400/70" : "text-zinc-400"
+                  )}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    setEditingLojas(true);
+                  }}
+                  title={lojas.join(", ")}
+                >
+                  {lojas.length === 0 ? "—" : lojas.length === 1 ? lojas[0] : `${lojas[0]} +${lojas.length - 1}`}
+                </span>
+              </PopoverTrigger>
+              <PopoverContent className="w-64 p-3" side="bottom" align="center">
+                <div className="space-y-3">
+                  <p className="text-xs font-medium text-muted-foreground">
+                    Lojas — {tecnico.nome}, dia {dia}/{mes}
+                  </p>
+
+                  <div className="space-y-1.5 max-h-40 overflow-y-auto pr-1 scrollbar-thin">
+                    {tecnico.hubs.map(hub => (
+                      <label key={hub} className="flex items-center gap-2 cursor-pointer hover:bg-secondary/50 p-1 rounded transition-colors">
+                        <Checkbox
+                          checked={lojas.includes(hub)}
+                          onCheckedChange={() => toggleLoja(hub)}
+                        />
+                        <span className="text-sm">{hub}</span>
+                      </label>
+                    ))}
+                  </div>
+
+                  <div className="flex gap-1">
+                    <Input
+                      placeholder="Outra loja..."
+                      value={customLoja}
+                      onChange={e => setCustomLoja(e.target.value)}
+                      onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); addCustomLoja(); } }}
+                      className="h-7 text-xs"
+                    />
+                    <Button size="sm" variant="outline" onClick={addCustomLoja} className="h-7 px-2 text-xs">
+                      +
+                    </Button>
+                  </div>
+
+                  {lojas.filter(l => !tecnico.hubs.includes(l)).length > 0 && (
+                    <div className="flex flex-wrap gap-1">
+                      {lojas.filter(l => !tecnico.hubs.includes(l)).map(l => (
+                        <Badge key={l} variant="secondary" className="gap-1 text-[10px] py-0 h-5">
+                          {l}
+                          <button onClick={() => removeLoja(l)} className="hover:text-destructive">×</button>
+                        </Badge>
+                      ))}
+                    </div>
+                  )}
+
+                  <div className="flex gap-1 pt-1">
+                    <Button size="sm" className="flex-1 h-7 text-xs" onClick={() => setEditingLojas(false)}>
+                      Fechar
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      className="h-7 text-xs px-2"
+                      onClick={handleResetToDefault}
+                      title="Voltar ao padrão do dia da semana"
+                    >
+                      ↺
+                    </Button>
+                  </div>
+                </div>
+              </PopoverContent>
+            </Popover>
+          )}
+        </div>
       </ContextMenuTrigger>
       <ContextMenuContent className="w-52">
         {(!regras.folgaApenasFds || isWeekend) && (
