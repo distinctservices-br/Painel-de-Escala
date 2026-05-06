@@ -142,7 +142,7 @@ export async function gerarPngTecnico(
     const isSat = wd === 5;
     const isSun = wd === 6;
 
-    ctx.fillStyle = isSat ? C.satHeaderBg : isSun ? C.sunHeaderBg : C.colHeaderBg;
+    ctx.fillStyle = iSat ? C.satHeaderBg : isSun ? C.sunHeaderBg : C.colHeaderBg;
     ctx.fillRect(x, colHdrY, DAY_COL, COL_HDR);
 
     // Right border
@@ -252,44 +252,47 @@ export async function gerarPngTecnico(
 
           // Status badge (PLANTÃO or EXAUSTÃO)
           if (status === "plantao") {
-            // Draw PLANTÃO badge fixed at top, just below the day number
+            // Small badge aligned to top-right, same line as day number
             const label = "PLANTÃO";
-            ctx.font = `700 11px -apple-system, system-ui, sans-serif`;
+            ctx.font = `700 9px -apple-system, system-ui, sans-serif`;
             const tw = ctx.measureText(label).width;
-            const bw = tw + 20;
-            const bh = 20;
-            const bx = cellX + (DAY_COL - bw) / 2;
-            const by = rowY + 28; // fixed distance from top of cell
+            const bw = tw + 10;
+            const bh = 15;
+            const bx = cellX + DAY_COL - bw - 8; // right-aligned inside cell
+            const by = rowY + 8;                  // same vertical area as day number
 
             ctx.strokeStyle = C.plantaoBorder;
-            ctx.lineWidth = 1;
-            roundRect(ctx, bx, by, bw, bh, 4);
+            ctx.lineWidth = 0.8;
+            roundRect(ctx, bx, by, bw, bh, 3);
             ctx.stroke();
 
             ctx.fillStyle = C.plantaoTxt;
+            ctx.font = `700 9px -apple-system, system-ui, sans-serif`;
             ctx.textAlign = "center";
-            ctx.fillText(label, cellX + DAY_COL / 2, by + 13);
+            ctx.fillText(label, bx + bw / 2, by + 10);
             ctx.textAlign = "left";
           } else if (status === "exaustao") {
+            // Small badge aligned to top-right, same line as day number
             const label = "EXAUSTÃO";
-            ctx.font = `700 11px -apple-system, system-ui, sans-serif`;
+            ctx.font = `700 9px -apple-system, system-ui, sans-serif`;
             const tw = ctx.measureText(label).width;
-            const bw = tw + 20;
-            const bh = 20;
-            const bx = cellX + (DAY_COL - bw) / 2;
-            const by = rowY + 28;
+            const bw = tw + 10;
+            const bh = 15;
+            const bx = cellX + DAY_COL - bw - 8;
+            const by = rowY + 8;
 
             ctx.strokeStyle = C.exaustBorder;
-            ctx.lineWidth = 1;
-            roundRect(ctx, bx, by, bw, bh, 4);
+            ctx.lineWidth = 0.8;
+            roundRect(ctx, bx, by, bw, bh, 3);
             ctx.stroke();
 
             ctx.fillStyle = C.exaustTxt;
+            ctx.font = `700 9px -apple-system, system-ui, sans-serif`;
             ctx.textAlign = "center";
-            ctx.fillText(label, cellX + DAY_COL / 2, by + 13);
+            ctx.fillText(label, bx + bw / 2, by + 10);
             ctx.textAlign = "left";
 
-            // Exaustão extra time at bottom
+            // Extra exaustão time pinned to bottom
             ctx.fillStyle = C.exaustTxt;
             ctx.font = `500 10px -apple-system, system-ui, sans-serif`;
             ctx.textAlign = "center";
