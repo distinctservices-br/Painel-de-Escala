@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { CelulaEscala, StatusDia, Tecnico } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import {
@@ -11,7 +11,6 @@ import {
   Popover,
   PopoverContent,
   PopoverTrigger,
-  PopoverAnchor,
 } from "@/components/ui/popover";
 import {
   Tooltip,
@@ -19,6 +18,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -96,7 +101,15 @@ export function EscalaCelula({
     return { entradaH: "08", entradaM: "00", saidaH: "16", saidaM: "20" };
   }
 
-  const [horario, setHorario] = useState(() => parseHorario(horarioEfetivo));
+  const [horario, setHorario] = useState({
+    entradaH: "08", entradaM: "00", saidaH: "16", saidaM: "20"
+  });
+
+  useEffect(() => {
+    if (editandoHorario) {
+      setHorario(parseHorario(horarioEfetivo));
+    }
+  }, [editandoHorario, horarioEfetivo]);
 
   const handleStatusClick = () => {
     onChange({ status: ciclar(status, isWeekend, regras.folgaApenasFds) });
@@ -146,84 +159,109 @@ export function EscalaCelula({
                   isFolgaInvalida && "ring-2 ring-red-500 ring-inset z-10"
                 )}
               >
-                <Popover open={editandoHorario} onOpenChange={setEditandoHorario}>
-                  <PopoverAnchor />
-                  <PopoverContent
-                    className="w-56 p-3 space-y-3"
+                <Dialog open={editandoHorario} onOpenChange={setEditandoHorario}>
+                  <DialogContent
+                    className="max-w-xs p-4"
                     onOpenAutoFocus={e => e.preventDefault()}
-                    onClick={e => e.stopPropagation()}
-                    onMouseDown={e => e.stopPropagation()}
-                    onPointerDown={e => e.stopPropagation()}
+                    onPointerDownOutside={e => e.preventDefault()}
+                    onInteractOutside={e => e.preventDefault()}
                   >
-                    <p className="text-xs font-medium text-zinc-400">
-                      Horário — {tecnico.nome}, dia {dia}/{mes}
-                    </p>
+                    <DialogHeader>
+                      <DialogTitle className="text-sm font-medium">
+                        Horário — {tecnico.nome}, dia {dia}/{mes}
+                      </DialogTitle>
+                    </DialogHeader>
 
-                    <div className="space-y-1">
-                      <label className="text-xs text-zinc-500">Entrada</label>
-                      <div className="flex items-center gap-1.5">
-                        <Input
-                          className="w-14 h-8 text-center text-sm"
-                          maxLength={2}
-                          value={horario.entradaH}
-                          onChange={e => setHorario(h => ({ ...h, entradaH: e.target.value.replace(/\D/g,'').slice(0,2) }))}
-                          placeholder="08"
-                        />
-                        <span className="text-zinc-500 text-sm font-medium">h</span>
-                        <Input
-                          className="w-14 h-8 text-center text-sm"
-                          maxLength={2}
-                          value={horario.entradaM}
-                          onChange={e => setHorario(h => ({ ...h, entradaM: e.target.value.replace(/\D/g,'').slice(0,2) }))}
-                          placeholder="00"
-                        />
+                    <div className="space-y-4 pt-1">
+                      <div className="space-y-1.5">
+                        <label className="text-xs text-zinc-400">Entrada</label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            className="w-16 h-9 text-center text-sm"
+                            maxLength={2}
+                            value={horario.entradaH}
+                            onChange={e => setHorario(h => ({
+                              ...h,
+                              entradaH: e.target.value.replace(/\D/g, '').slice(0, 2)
+                            }))}
+                            placeholder="08"
+                          />
+                          <span className="text-zinc-400 font-medium">h</span>
+                          <Input
+                            className="w-16 h-9 text-center text-sm"
+                            maxLength={2}
+                            value={horario.entradaM}
+                            onChange={e => setHorario(h => ({
+                              ...h,
+                              entradaM: e.target.value.replace(/\D/g, '').slice(0, 2)
+                            }))}
+                            placeholder="00"
+                          />
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="space-y-1">
-                      <label className="text-xs text-zinc-500">Saída</label>
-                      <div className="flex items-center gap-1.5">
-                        <Input
-                          className="w-14 h-8 text-center text-sm"
-                          maxLength={2}
-                          value={horario.saidaH}
-                          onChange={e => setHorario(h => ({ ...h, saidaH: e.target.value.replace(/\D/g,'').slice(0,2) }))}
-                          placeholder="16"
-                        />
-                        <span className="text-zinc-500 text-sm font-medium">h</span>
-                        <Input
-                          className="w-14 h-8 text-center text-sm"
-                          maxLength={2}
-                          value={horario.saidaM}
-                          onChange={e => setHorario(h => ({ ...h, saidaM: e.target.value.replace(/\D/g,'').slice(0,2) }))}
-                          placeholder="20"
-                        />
+                      <div className="space-y-1.5">
+                        <label className="text-xs text-zinc-400">Saída</label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            className="w-16 h-9 text-center text-sm"
+                            maxLength={2}
+                            value={horario.saidaH}
+                            onChange={e => setHorario(h => ({
+                              ...h,
+                              saidaH: e.target.value.replace(/\D/g, '').slice(0, 2)
+                            }))}
+                            placeholder="16"
+                          />
+                          <span className="text-zinc-400 font-medium">h</span>
+                          <Input
+                            className="w-16 h-9 text-center text-sm"
+                            maxLength={2}
+                            value={horario.saidaM}
+                            onChange={e => setHorario(h => ({
+                              ...h,
+                              saidaM: e.target.value.replace(/\D/g, '').slice(0, 2)
+                            }))}
+                            placeholder="20"
+                          />
+                        </div>
                       </div>
-                    </div>
 
-                    <div className="flex gap-1.5">
-                      <Button
-                        size="sm"
-                        className="flex-1 h-7 text-xs"
-                        onClick={() => {
-                          const formatted = `${horario.entradaH}h${horario.entradaM} - ${horario.saidaH}h${horario.saidaM}`;
-                          onHorarioChange(formatted);
-                          setEditandoHorario(false);
-                        }}
-                      >
-                        Aplicar
-                      </Button>
-                      <Button
-                        size="sm"
-                        variant="ghost"
-                        className="h-7 text-xs px-2"
-                        onClick={() => setEditandoHorario(false)}
-                      >
-                        Cancelar
-                      </Button>
+                      <div className="flex gap-2">
+                        <Button
+                          className="flex-1 h-8 text-sm"
+                          onClick={() => {
+                            const formatted = `${horario.entradaH}h${horario.entradaM} - ${horario.saidaH}h${horario.saidaM}`;
+                            onHorarioChange(formatted);
+                            setEditandoHorario(false);
+                          }}
+                        >
+                          Aplicar
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="h-8 text-sm px-3"
+                          onClick={() => setEditandoHorario(false)}
+                        >
+                          Cancelar
+                        </Button>
+                      </div>
+
+                      {celula?.horarioOverride && (
+                        <button
+                          type="button"
+                          className="w-full text-xs text-zinc-500 hover:text-zinc-300 text-center pt-1"
+                          onClick={() => {
+                            onHorarioChange(null);
+                            setEditandoHorario(false);
+                          }}
+                        >
+                          ↺ Restaurar horário padrão ({tecnico.horarioPadrao})
+                        </button>
+                      )}
                     </div>
-                  </PopoverContent>
-                </Popover>
+                  </DialogContent>
+                </Dialog>
 
                 <div
                   className="flex items-center justify-center flex-1 cursor-pointer"
@@ -377,7 +415,9 @@ export function EscalaCelula({
             <ContextMenuItem onSelect={() => onChange({ status: "trabalho" })}>
               Marcar trabalho
             </ContextMenuItem>
-            <ContextMenuItem onSelect={() => setEditandoHorario(true)}>
+            <ContextMenuItem onSelect={() => {
+              setTimeout(() => setEditandoHorario(true), 50);
+            }}>
               <Clock className="w-3.5 h-3.5 mr-2" />
               Alterar horário
             </ContextMenuItem>
