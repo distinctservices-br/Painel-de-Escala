@@ -142,7 +142,7 @@ export async function gerarPngTecnico(
     const isSat = wd === 5;
     const isSun = wd === 6;
 
-    ctx.fillStyle = iSat ? C.satHeaderBg : isSun ? C.sunHeaderBg : C.colHeaderBg;
+    ctx.fillStyle = isSat ? C.satHeaderBg : isSun ? C.sunHeaderBg : C.colHeaderBg;
     ctx.fillRect(x, colHdrY, DAY_COL, COL_HDR);
 
     // Right border
@@ -187,12 +187,12 @@ export async function gerarPngTecnico(
         ctx.fillRect(cellX, rowY, DAY_COL, CELL_H);
       } else {
         const { dia } = slot;
+        const isSat = wd === 5;
+        const isSun = wd === 6;
         const celulaKey = `${tec.id}:${dia}`;
         const celula = escala.celulas[celulaKey];
         const status  = celula?.status ?? "trabalho";
         const lojas   = getLojasParaDia(tec, dia, ano, escala.mes, celula);
-        const isSat   = wd === 5;
-        const isSun   = wd === 6;
 
         // Cell background
         let bg = isSat || isSun ? C.weekendBg : (wi % 2 === 0 ? C.cellBg : C.cellBgAlt);
