@@ -252,10 +252,44 @@ export async function gerarPngTecnico(
 
           // Status badge (PLANTÃO or EXAUSTÃO)
           if (status === "plantao") {
-            drawStatusBadge(ctx, cellX, rowY, DAY_COL, CELL_H, "PLANTÃO", C.plantaoTxt, C.plantaoBorder, true);
+            // Draw PLANTÃO badge fixed at top, just below the day number
+            const label = "PLANTÃO";
+            ctx.font = `700 11px -apple-system, system-ui, sans-serif`;
+            const tw = ctx.measureText(label).width;
+            const bw = tw + 20;
+            const bh = 20;
+            const bx = cellX + (DAY_COL - bw) / 2;
+            const by = rowY + 28; // fixed distance from top of cell
+
+            ctx.strokeStyle = C.plantaoBorder;
+            ctx.lineWidth = 1;
+            roundRect(ctx, bx, by, bw, bh, 4);
+            ctx.stroke();
+
+            ctx.fillStyle = C.plantaoTxt;
+            ctx.textAlign = "center";
+            ctx.fillText(label, cellX + DAY_COL / 2, by + 13);
+            ctx.textAlign = "left";
           } else if (status === "exaustao") {
-            drawStatusBadge(ctx, cellX, rowY, DAY_COL, CELL_H, "EXAUSTÃO", C.exaustTxt, C.exaustBorder, true);
-            // Exaustão extra time
+            const label = "EXAUSTÃO";
+            ctx.font = `700 11px -apple-system, system-ui, sans-serif`;
+            const tw = ctx.measureText(label).width;
+            const bw = tw + 20;
+            const bh = 20;
+            const bx = cellX + (DAY_COL - bw) / 2;
+            const by = rowY + 28;
+
+            ctx.strokeStyle = C.exaustBorder;
+            ctx.lineWidth = 1;
+            roundRect(ctx, bx, by, bw, bh, 4);
+            ctx.stroke();
+
+            ctx.fillStyle = C.exaustTxt;
+            ctx.textAlign = "center";
+            ctx.fillText(label, cellX + DAY_COL / 2, by + 13);
+            ctx.textAlign = "left";
+
+            // Exaustão extra time at bottom
             ctx.fillStyle = C.exaustTxt;
             ctx.font = `500 10px -apple-system, system-ui, sans-serif`;
             ctx.textAlign = "center";
