@@ -224,27 +224,26 @@ export async function gerarPngTecnico(
           // FOLGA — centered badge + text
           drawStatusBadge(ctx, cellX, rowY, DAY_COL, CELL_H, "FOLGA", C.folgaTxt, C.folgaBorder);
         } else {
-          // Store name
+          let lojasBottomY = rowY + 32;
           if (lojas.length > 0) {
-            ctx.fillStyle = status === "plantao"  ? C.plantaoTxt
-                          : status === "exaustao" ? C.exaustTxt
-                          : C.txtPrimary;
-            ctx.font = `600 12px -apple-system, system-ui, sans-serif`;
-            ctx.textAlign = "center";
-            const lojaText = lojas.join(" · ");
-            ctx.fillText(
-              truncate(ctx, lojaText, DAY_COL - PAD * 2),
-              cellX + DAY_COL / 2,
-              rowY + 46
+            lojasBottomY = drawLojas(
+              ctx,
+              lojas,
+              cellX,
+              rowY + 32,           // start Y (below day number)
+              DAY_COL,
+              CELL_H - 32 - 18,   // available height (leave 18px for schedule time)
+              status === "plantao"  ? C.plantaoTxt
+              : status === "exaustao" ? C.exaustTxt
+              : C.txtPrimary
             );
-            ctx.textAlign = "left";
           }
 
-          // Schedule time
+          // Schedule time — always below the last store line
           ctx.fillStyle = C.txtFaint;
           ctx.font = `400 10px -apple-system, system-ui, sans-serif`;
           ctx.textAlign = "center";
-          ctx.fillText(tec.horarioPadrao, cellX + DAY_COL / 2, rowY + 62);
+          ctx.fillText(tec.horarioPadrao, cellX + DAY_COL / 2, lojasBottomY + 14);
           ctx.textAlign = "left";
 
           // Status badge (PLANTÃO or EXAUSTÃO)
@@ -304,6 +303,70 @@ export async function gerarPngTecnico(
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
+
+/**
+ * Draws store names inside a cell, wrapping across lines.
+ * Shrinks font size progressively until all names fit.
+ * Returns the Y coordinate of the bottom of the last line drawn.
+ */
+function drawLojas(
+  ctx: CanvasRenderingContext2D,
+  lojas: string[],
+  cellX: number,
+  startY: number,
+  cellW: number,
+  availableH: number,
+  color: string
+): number {
+  const PAD = 10;
+  const maxW = cellW - PAD * 2;
+  const centerX = cellX + cellW / 2;
+
+  // Try font sizes from 12 down to 8
+  for (let fontSize = 12; fontSize >= 8; fontSize--) {
+    ctx.font = `600 ${fontSize}px -apple-system, system-ui, sans-serif`;
+    const lineH = fontSize + 5;
+
+    // Build lines by wrapping stores
+    const lines: string[] = [];
+    let currentLine = "";
+
+    for (let i = 0; i < lojas.length; i++) {
+      const separator = currentLine ? " · " : "";
+      const candidate = currentLine + separator + lojas[i];
+      if (ctx.measureText(candidate).width <= maxW) {
+        currentLine = candidate;
+      } else {
+        if (currentLine) lines.push(currentLine);
+        // If single store is still too wide, truncate it
+        let single = lojas[i];
+        while (ctx.measureText(single + "…").width > maxW && single.length > 1) {
+          single = single.slice(0, -1);
+        }
+        currentLine = ctx.measureText(lojas[i]).width <= maxW ? lojas[i] : single + "…";
+      }
+    }
+    if (currentLine) lines.push(currentLine);
+
+    const totalH = lines.length * lineH;
+
+    // Check if everything fits in the available height
+    if (totalH <= availableH || fontSize === 8) {
+      // Draw all lines centered
+      ctx.fillStyle = color;
+      ctx.textAlign = "center";
+      let y = startY + fontSize; // first baseline
+      for (const line of lines) {
+        ctx.fillText(line, centerX, y);
+        y += lineH;
+      }
+      ctx.textAlign = "left";
+      return y; // bottom of last line
+    }
+  }
+
+  return startY + availableH; // fallback
+}
 
 function drawStatusBadge(
   ctx: CanvasRenderingContext2D,
