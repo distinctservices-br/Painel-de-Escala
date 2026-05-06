@@ -224,26 +224,30 @@ export async function gerarPngTecnico(
           // FOLGA — centered badge + text
           drawStatusBadge(ctx, cellX, rowY, DAY_COL, CELL_H, "FOLGA", C.folgaTxt, C.folgaBorder);
         } else {
-          let lojasBottomY = rowY + 32;
           if (lojas.length > 0) {
-            lojasBottomY = drawLojas(
+            // Reserve exactly 20px at the bottom for the schedule time
+            const SCHEDULE_RESERVED = 20;
+            const lojasAvailableH = CELL_H - 32 - SCHEDULE_RESERVED;
+
+            drawLojas(
               ctx,
               lojas,
               cellX,
               rowY + 32,           // start Y (below day number)
               DAY_COL,
-              CELL_H - 32 - 18,   // available height (leave 18px for schedule time)
+              lojasAvailableH,
               status === "plantao"  ? C.plantaoTxt
               : status === "exaustao" ? C.exaustTxt
               : C.txtPrimary
             );
           }
 
-          // Schedule time — always below the last store line
+          // Schedule time: always at a fixed distance from cell bottom
+          const scheduleY = rowY + CELL_H - 8;
           ctx.fillStyle = C.txtFaint;
           ctx.font = `400 10px -apple-system, system-ui, sans-serif`;
           ctx.textAlign = "center";
-          ctx.fillText(tec.horarioPadrao, cellX + DAY_COL / 2, lojasBottomY + 14);
+          ctx.fillText(tec.horarioPadrao, cellX + DAY_COL / 2, scheduleY);
           ctx.textAlign = "left";
 
           // Status badge (PLANTÃO or EXAUSTÃO)
