@@ -40,7 +40,6 @@ export function DialogExportar({ open, onClose, tecnicos, anoAtual, mesAtual }: 
   );
   const [loading, setLoading] = useState(false);
 
-  // Busca a escala sempre que o mês ou ano mudar
   useEffect(() => {
     if (!open) return;
     
@@ -72,6 +71,21 @@ export function DialogExportar({ open, onClose, tecnicos, anoAtual, mesAtual }: 
     );
   }
 
+  async function carregarLogo(): Promise<string | undefined> {
+    try {
+      const response = await fetch("/logo.png");
+      const blob = await response.blob();
+      return new Promise(resolve => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result as string);
+        reader.onerror = () => resolve(undefined);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return undefined;
+    }
+  }
+
   async function handleExportar() {
     if (!escala) return;
     setLoading(true);
@@ -82,7 +96,10 @@ export function DialogExportar({ open, onClose, tecnicos, anoAtual, mesAtual }: 
         await exportarExcel(escala, tecsFiltrados, nomeMes, ano);
       } else {
         const tec = tecnicos.find(t => t.id === tecPngSelecionado);
-        if (tec) await gerarPngTecnico(escala, tec, nomeMes, ano);
+        if (tec) {
+          const logoUrl = await carregarLogo();
+          await gerarPngTecnico(escala, tec, nomeMes, ano, logoUrl);
+        }
       }
       onClose();
     } finally {

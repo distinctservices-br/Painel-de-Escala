@@ -1,136 +1,343 @@
 import { Tecnico, EscalaMensal } from "./types";
 import { getLojasParaDia } from "./lojas-utils";
 
-const NOMES_DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
-
+// Monday-based weekday: 0=Mon ... 5=Sat, 6=Sun
 function getWd(ano: number, mes: number, dia: number): number {
   const js = new Date(ano, mes - 1, dia).getDay();
   return js === 0 ? 6 : js - 1;
 }
 
-const COLORS = {
-  bg: "#09090b",
-  surface: "#18181b",
-  surfaceAlt: "#27272a",
-  border: "#3f3f46",
-  borderLight: "#27272a",
-  text: "#f4f4f5",
-  textMuted: "#a1a1aa",
-  textFaint: "#71717a",
-  folga: "#450a0a",
-  folgaText: "#fca5a5",
-  folgaBorder: "#7f1d1d",
-  plantao: "#431407",
-  plantaoText: "#fcd34d",
-  plantaoBorder: "#78350f",
-  exaustao: "#0c1a3d",
-  exaustaoText: "#93c5fd",
-  exaustaoBorder: "#1e3a8a",
+const NOMES_DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
+
+// ── Color palette (dark theme matching the app) ─────────────────────────────
+const C = {
+  // Backgrounds
+  pageBg:       "#09090b",   // zinc-950 — page background
+  headerBg:     "#18181b",   // zinc-900 — top header strip
+  cellBg:       "#18181b",   // zinc-900 — normal working day
+  cellBgAlt:    "#1c1c1f",   // slightly different for alternating weeks
+  weekendBg:    "#1a1a1e",   // weekend column base tint
+  outOfMonthBg: "#111113",   // days from prev/next month
+
+  // Status fills
+  folgaBg:      "#2d0a0a",   // rose-950/80
+  plantaoBg:    "#2d1a00",   // amber-950/80
+  exaustBg:     "#0a1628",   // blue-950/80
+
+  // Status text
+  folgaTxt:     "#f87171",   // rose-400
+  plantaoTxt:   "#fbbf24",   // amber-400
+  exaustTxt:    "#60a5fa",   // blue-400
+
+  // Status badge border
+  folgaBorder:  "#7f1d1d",
+  plantaoBorder:"#78350f",
+  exaustBorder: "#1e40af",
+
+  // General text
+  txtPrimary:   "#f4f4f5",   // zinc-100
+  txtSecondary: "#a1a1aa",   // zinc-400
+  txtFaint:     "#52525b",   // zinc-600
+
+  // Grid
+  gridLine:     "#27272a",   // zinc-800
+  headerLine:   "#3f3f46",   // zinc-700
+  colHeaderBg:  "#111113",   // column headers (day names)
+  colHeaderTxt: "#a1a1aa",   // zinc-400
+
+  // Weekend column header accent
+  satHeaderBg:  "#1a1a14",
+  sunHeaderBg:  "#1a1414",
+  satHeaderTxt: "#ca8a04",   // yellow-600
+  sunHeaderTxt: "#dc2626",   // red-600
 };
+
+// ── Layout constants ─────────────────────────────────────────────────────────
+const SCALE    = 2;        // retina multiplier
+const W        = 1240;     // canvas logical width
+const COL_HDR  = 44;       // height of day-name header row
+const TOP_HDR  = 80;       // height of title + logo header
+const CELL_H   = 108;      // height of each week row
+const DAY_COL  = W / 7;    // width of each day column (~177px)
 
 export async function gerarPngTecnico(
   escala: EscalaMensal,
   tec: Tecnico,
   nomeMes: string,
-  ano: number
+  ano: number,
+  logoDataUrl?: string      // optional base64 logo image
 ): Promise<void> {
-  const ndays = new Date(ano, escala.mes, 0).getDate();
+  const ndays  = new Date(ano, escala.mes, 0).getDate();
+  const firstWd = getWd(ano, escala.mes, 1); // weekday of day 1 (0=Mon)
 
-  const WIDTH = 480;
-  const HEADER_H = 100;
-  const ROW_H = 56;
-  const PADDING = 20;
-  const DAY_COL_W = 72;
-  const INFO_COL_W = WIDTH - DAY_COL_W - PADDING * 2;
-
-  const TOTAL_H = HEADER_H + ndays * ROW_H + PADDING;
-
-  const canvas = document.createElement("canvas");
-  canvas.width = WIDTH * 2;
-  canvas.height = TOTAL_H * 2;
-  const ctx = canvas.getContext("2d")!;
-  ctx.scale(2, 2);
-
-  ctx.fillStyle = COLORS.bg;
-  ctx.fillRect(0, 0, WIDTH, TOTAL_H);
-
-  ctx.fillStyle = COLORS.surface;
-  roundRect(ctx, PADDING, PADDING, WIDTH - PADDING * 2, HEADER_H - PADDING, 12);
-  ctx.fill();
-
-  ctx.fillStyle = COLORS.textMuted;
-  ctx.font = "500 11px sans-serif";
-  ctx.fillText(`ESCALA — ${nomeMes.toUpperCase()} ${ano}`, PADDING + 16, PADDING + 22);
-
-  ctx.fillStyle = COLORS.text;
-  ctx.font = "600 22px sans-serif";
-  ctx.fillText(tec.nome, PADDING + 16, PADDING + 50);
-
-  ctx.fillStyle = COLORS.textFaint;
-  ctx.font = "400 12px sans-serif";
-  ctx.fillText(tec.horarioPadrao, PADDING + 16, PADDING + 70);
+  // Build weeks array: each week = 7 slots (null = out-of-month filler)
+  type Slot = { dia: number; inMonth: boolean } | null;
+  const weeks: Slot[][] = [];
+  let week: Slot[] = Array(firstWd).fill(null);
 
   for (let d = 1; d <= ndays; d++) {
-    const wd = getWd(ano, escala.mes, d);
-    const y = HEADER_H + (d - 1) * ROW_H;
-    const isWeekend = wd >= 5;
+    week.push({ dia: d, inMonth: true });
+    if (week.length === 7) { weeks.push(week); week = []; }
+  }
+  // Fill last week
+  if (week.length > 0) {
+    while (week.length < 7) week.push(null);
+    weeks.push(week);
+  }
 
-    const celulaKey = `${tec.id}:${d}`;
-    const celula = escala.celulas[celulaKey];
-    const status = celula?.status ?? "trabalho";
-    const lojas = getLojasParaDia(tec, d, ano, escala.mes, celula);
+  const numWeeks = weeks.length;
+  const H = TOP_HDR + COL_HDR + numWeeks * CELL_H + 24; // 24px bottom padding
 
-    let rowBg = d % 2 === 0 ? COLORS.surfaceAlt : COLORS.surface;
-    if (status === "folga") rowBg = COLORS.folga;
-    if (status === "plantao") rowBg = COLORS.plantao;
-    if (status === "exaustao") rowBg = COLORS.exaustao;
+  // ── Create canvas ──────────────────────────────────────────────────────────
+  const canvas = document.createElement("canvas");
+  canvas.width  = W * SCALE;
+  canvas.height = H * SCALE;
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(SCALE, SCALE);
 
-    ctx.fillStyle = rowBg;
-    ctx.fillRect(PADDING, y, WIDTH - PADDING * 2, ROW_H);
+  // ── Page background ────────────────────────────────────────────────────────
+  ctx.fillStyle = C.pageBg;
+  ctx.fillRect(0, 0, W, H);
 
-    ctx.strokeStyle = COLORS.borderLight;
-    ctx.lineWidth = 0.5;
-    ctx.beginPath();
-    ctx.moveTo(PADDING, y + ROW_H);
-    ctx.lineTo(WIDTH - PADDING, y + ROW_H);
-    ctx.stroke();
+  // ── Top header ────────────────────────────────────────────────────────────
+  ctx.fillStyle = C.headerBg;
+  ctx.fillRect(0, 0, W, TOP_HDR);
 
-    ctx.fillStyle = status === "folga" ? COLORS.folgaText : status === "plantao" ? COLORS.plantaoText : status === "exaustao" ? COLORS.exaustaoText : isWeekend ? COLORS.textMuted : COLORS.text;
-    ctx.font = "700 20px sans-serif";
-    ctx.fillText(String(d).padStart(2, "0"), PADDING + 12, y + 30);
+  // Bottom border of header
+  ctx.strokeStyle = C.headerLine;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, TOP_HDR);
+  ctx.lineTo(W, TOP_HDR);
+  ctx.stroke();
 
-    ctx.fillStyle = COLORS.textFaint;
-    ctx.font = "400 10px sans-serif";
-    ctx.fillText(NOMES_DIAS[wd], PADDING + 12, y + 46);
+  // Logo (top-left)
+  if (logoDataUrl) {
+    await drawLogo(ctx, logoDataUrl, 20, 10, 60);
+  }
 
-    const infoX = PADDING + DAY_COL_W + 12;
-    if (status === "folga") {
-      drawBadge(ctx, infoX, y + 18, "FOLGA", COLORS.folgaText, COLORS.folgaBorder);
-    } else if (status === "plantao") {
-      drawBadge(ctx, infoX, y + 18, "PLANTÃO", COLORS.plantaoText, COLORS.plantaoBorder);
-    } else if (status === "exaustao") {
-      drawBadge(ctx, infoX, y + 18, "EXAUSTÃO", COLORS.exaustaoText, COLORS.exaustaoBorder);
+  // Title: "MAIO 2026 — Ygor" centered
+  ctx.fillStyle = C.txtSecondary;
+  ctx.font = `500 12px -apple-system, system-ui, sans-serif`;
+  ctx.textAlign = "center";
+  ctx.fillText(`ESCALA — ${nomeMes.toUpperCase()} ${ano}`, W / 2, TOP_HDR / 2 - 6);
+
+  ctx.fillStyle = C.txtPrimary;
+  ctx.font = `700 22px -apple-system, system-ui, sans-serif`;
+  ctx.fillText(tec.nome.toUpperCase(), W / 2, TOP_HDR / 2 + 16);
+
+  ctx.textAlign = "left"; // reset
+
+  // Horário (top-right)
+  ctx.fillStyle = C.txtFaint;
+  ctx.font = `400 11px -apple-system, system-ui, sans-serif`;
+  ctx.textAlign = "right";
+  ctx.fillText(tec.horarioPadrao, W - 20, TOP_HDR / 2 + 6);
+  ctx.textAlign = "left";
+
+  // ── Column headers (day names) ─────────────────────────────────────────────
+  const colHdrY = TOP_HDR;
+  for (let wd = 0; wd < 7; wd++) {
+    const x = wd * DAY_COL;
+    const isSat = wd === 5;
+    const isSun = wd === 6;
+
+    ctx.fillStyle = isSat ? C.satHeaderBg : isSun ? C.sunHeaderBg : C.colHeaderBg;
+    ctx.fillRect(x, colHdrY, DAY_COL, COL_HDR);
+
+    // Right border
+    if (wd < 6) {
+      ctx.strokeStyle = C.gridLine;
+      ctx.lineWidth = 0.5;
+      ctx.beginPath();
+      ctx.moveTo(x + DAY_COL, colHdrY);
+      ctx.lineTo(x + DAY_COL, colHdrY + COL_HDR);
+      ctx.stroke();
     }
 
-    if (status !== "folga" && lojas.length > 0) {
-      ctx.fillStyle = status === "plantao" ? COLORS.plantaoText : status === "exaustao" ? COLORS.exaustaoText : COLORS.textMuted;
-      ctx.font = "500 12px sans-serif";
-      const lojaText = lojas.join(" · ");
-      ctx.fillText(truncateText(ctx, lojaText, INFO_COL_W - 16), infoX, y + 42);
+    ctx.fillStyle = isSat ? C.satHeaderTxt : isSun ? C.sunHeaderTxt : C.colHeaderTxt;
+    ctx.font = `600 13px -apple-system, system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText(NOMES_DIAS[wd], x + DAY_COL / 2, colHdrY + COL_HDR / 2 + 5);
+    ctx.textAlign = "left";
+  }
+
+  // Bottom border of col headers
+  ctx.strokeStyle = C.headerLine;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(0, colHdrY + COL_HDR);
+  ctx.lineTo(W, colHdrY + COL_HDR);
+  ctx.stroke();
+
+  // ── Week rows ──────────────────────────────────────────────────────────────
+  const gridStartY = TOP_HDR + COL_HDR;
+
+  for (let wi = 0; wi < numWeeks; wi++) {
+    const rowY = gridStartY + wi * CELL_H;
+    const week = weeks[wi];
+
+    for (let wd = 0; wd < 7; wd++) {
+      const slot = week[wd];
+      const cellX = wd * DAY_COL;
+
+      if (!slot || !slot.inMonth) {
+        // Out-of-month filler
+        ctx.fillStyle = C.outOfMonthBg;
+        ctx.fillRect(cellX, rowY, DAY_COL, CELL_H);
+      } else {
+        const { dia } = slot;
+        const celulaKey = `${tec.id}:${dia}`;
+        const celula = escala.celulas[celulaKey];
+        const status  = celula?.status ?? "trabalho";
+        const lojas   = getLojasParaDia(tec, dia, ano, escala.mes, celula);
+        const isSat   = wd === 5;
+        const isSun   = wd === 6;
+
+        // Cell background
+        let bg = isSat || isSun ? C.weekendBg : (wi % 2 === 0 ? C.cellBg : C.cellBgAlt);
+        if (status === "folga")    bg = C.folgaBg;
+        if (status === "plantao")  bg = C.plantaoBg;
+        if (status === "exaustao") bg = C.exaustBg;
+
+        ctx.fillStyle = bg;
+        ctx.fillRect(cellX, rowY, DAY_COL, CELL_H);
+
+        // ── Cell content ───────────────────────────────────────────────────
+
+        const PAD = 10;
+        const cx  = cellX + PAD;
+        const cy  = rowY  + PAD;
+
+        // Day number (top-left)
+        const dayColor = status === "folga"    ? C.folgaTxt
+                       : status === "plantao"  ? C.plantaoTxt
+                       : status === "exaustao" ? C.exaustTxt
+                       : isSat || isSun        ? C.txtSecondary
+                       : C.txtPrimary;
+
+        ctx.fillStyle = dayColor;
+        ctx.font = `700 16px -apple-system, system-ui, sans-serif`;
+        ctx.fillText(String(dia).padStart(2, "0"), cx, cy + 14);
+
+        if (status === "folga") {
+          // FOLGA — centered badge + text
+          drawStatusBadge(ctx, cellX, rowY, DAY_COL, CELL_H, "FOLGA", C.folgaTxt, C.folgaBorder);
+        } else {
+          // Store name
+          if (lojas.length > 0) {
+            ctx.fillStyle = status === "plantao"  ? C.plantaoTxt
+                          : status === "exaustao" ? C.exaustTxt
+                          : C.txtPrimary;
+            ctx.font = `600 12px -apple-system, system-ui, sans-serif`;
+            ctx.textAlign = "center";
+            const lojaText = lojas.join(" · ");
+            ctx.fillText(
+              truncate(ctx, lojaText, DAY_COL - PAD * 2),
+              cellX + DAY_COL / 2,
+              rowY + 46
+            );
+            ctx.textAlign = "left";
+          }
+
+          // Schedule time
+          ctx.fillStyle = C.txtFaint;
+          ctx.font = `400 10px -apple-system, system-ui, sans-serif`;
+          ctx.textAlign = "center";
+          ctx.fillText(tec.horarioPadrao, cellX + DAY_COL / 2, rowY + 62);
+          ctx.textAlign = "left";
+
+          // Status badge (PLANTÃO or EXAUSTÃO)
+          if (status === "plantao") {
+            drawStatusBadge(ctx, cellX, rowY, DAY_COL, CELL_H, "PLANTÃO", C.plantaoTxt, C.plantaoBorder, true);
+          } else if (status === "exaustao") {
+            drawStatusBadge(ctx, cellX, rowY, DAY_COL, CELL_H, "EXAUSTÃO", C.exaustTxt, C.exaustBorder, true);
+            // Exaustão extra time
+            ctx.fillStyle = C.exaustTxt;
+            ctx.font = `500 10px -apple-system, system-ui, sans-serif`;
+            ctx.textAlign = "center";
+            ctx.fillText("05h00 - 09h00", cellX + DAY_COL / 2, rowY + CELL_H - 10);
+            ctx.textAlign = "left";
+          }
+        }
+      }
+
+      // Cell borders
+      ctx.strokeStyle = C.gridLine;
+      ctx.lineWidth = 0.5;
+      // Right border
+      if (wd < 6) {
+        ctx.beginPath();
+        ctx.moveTo(cellX + DAY_COL, rowY);
+        ctx.lineTo(cellX + DAY_COL, rowY + CELL_H);
+        ctx.stroke();
+      }
+      // Bottom border
+      ctx.beginPath();
+      ctx.moveTo(cellX, rowY + CELL_H);
+      ctx.lineTo(cellX + DAY_COL, rowY + CELL_H);
+      ctx.stroke();
     }
   }
 
-  ctx.fillStyle = COLORS.textFaint;
-  ctx.font = "400 10px sans-serif";
-  ctx.fillText("Gerador de Escala", PADDING, TOTAL_H - 6);
+  // ── Footer ─────────────────────────────────────────────────────────────────
+  const footerY = gridStartY + numWeeks * CELL_H + 8;
 
+  // Hubs list
+  if (tec.hubs.length > 0) {
+    ctx.fillStyle = C.txtFaint;
+    ctx.font = `500 11px -apple-system, system-ui, sans-serif`;
+    ctx.textAlign = "center";
+    ctx.fillText(
+      `HUBS:  ${tec.hubs.join("  ·  ")}`,
+      W / 2,
+      footerY + 12
+    );
+    ctx.textAlign = "left";
+  }
+
+  // ── Download ───────────────────────────────────────────────────────────────
   const link = document.createElement("a");
   link.download = `Escala_${tec.nome}_${nomeMes}_${ano}.png`;
   link.href = canvas.toDataURL("image/png");
   link.click();
 }
 
-function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, r: number) {
+// ── Helpers ────────────────────────────────────────────────────────────────
+
+function drawStatusBadge(
+  ctx: CanvasRenderingContext2D,
+  cellX: number, cellY: number,
+  cellW: number, cellH: number,
+  label: string,
+  textColor: string,
+  borderColor: string,
+  bottom = false
+) {
+  ctx.font = `700 11px -apple-system, system-ui, sans-serif`;
+  const tw   = ctx.measureText(label).width;
+  const bw   = tw + 20;
+  const bh   = 20;
+  const bx   = cellX + (cellW - bw) / 2;
+  const by   = bottom
+    ? cellY + cellH - bh - 10
+    : cellY + (cellH - bh) / 2;
+
+  ctx.strokeStyle = borderColor;
+  ctx.lineWidth = 1;
+  roundRect(ctx, bx, by, bw, bh, 4);
+  ctx.stroke();
+
+  ctx.fillStyle = textColor;
+  ctx.textAlign = "center";
+  ctx.fillText(label, cellX + cellW / 2, by + 13);
+  ctx.textAlign = "left";
+}
+
+function roundRect(
+  ctx: CanvasRenderingContext2D,
+  x: number, y: number, w: number, h: number, r: number
+) {
   ctx.beginPath();
   ctx.moveTo(x + r, y);
   ctx.lineTo(x + w - r, y);
@@ -144,25 +351,33 @@ function roundRect(ctx: CanvasRenderingContext2D, x: number, y: number, w: numbe
   ctx.closePath();
 }
 
-function drawBadge(ctx: CanvasRenderingContext2D, x: number, y: number, label: string, textColor: string, borderColor: string) {
-  ctx.font = "600 11px sans-serif";
-  const textW = ctx.measureText(label).width;
-  const padH = 10, padV = 4;
-  const bw = textW + padH * 2;
-  const bh = 20;
-  ctx.strokeStyle = borderColor;
-  ctx.lineWidth = 1;
-  roundRect(ctx, x, y - bh + padV, bw, bh, 4);
-  ctx.stroke();
-  ctx.fillStyle = textColor;
-  ctx.fillText(label, x + padH, y - 1);
+function truncate(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxW: number
+): string {
+  if (ctx.measureText(text).width <= maxW) return text;
+  let t = text;
+  while (ctx.measureText(t + "…").width > maxW && t.length > 0) t = t.slice(0, -1);
+  return t + "…";
 }
 
-function truncateText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number): string {
-  if (ctx.measureText(text).width <= maxWidth) return text;
-  let truncated = text;
-  while (ctx.measureText(truncated + "…").width > maxWidth && truncated.length > 0) {
-    truncated = truncated.slice(0, -1);
-  }
-  return truncated + "…";
+async function drawLogo(
+  ctx: CanvasRenderingContext2D,
+  dataUrl: string,
+  x: number, y: number,
+  maxH: number
+): Promise<void> {
+  return new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => {
+      const ratio = img.width / img.height;
+      const h = maxH;
+      const w = h * ratio;
+      ctx.drawImage(img, x, y, w, h);
+      resolve();
+    };
+    img.onerror = () => resolve(); // silently skip if logo fails
+    img.src = dataUrl;
+  });
 }
