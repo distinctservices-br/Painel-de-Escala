@@ -39,7 +39,15 @@ const Index = () => {
   const mes = parseInt(params.get("mes") || String(hoje.getMonth() + 1), 10);
 
   const { tecnicos, isLoading: loadingTecs } = useTecnicos();
-  const { escala, substituirEscala, atualizarCelula, atualizarLojas, atualizarHorario, isLoading: loadingEscala } = useEscala(ano, mes);
+  const { 
+    escala, 
+    substituirEscala, 
+    atualizarCelula, 
+    atualizarLojas, 
+    atualizarHorario, 
+    atualizarHorarioExaustao,
+    isLoading: loadingEscala 
+  } = useEscala(ano, mes);
   const { regras = REGRAS_PADRAO, isLoading: loadingRegras } = useRegras();
 
   const [dialogGerarOpen, setDialogGerarOpen] = useState(false);
@@ -166,6 +174,7 @@ const Index = () => {
               onCelulaChange={atualizarCelula}
               onLojasChange={atualizarLojas}
               onHorarioChange={atualizarHorario}
+              onHorarioExaustaoChange={atualizarHorarioExaustao}
             />
             <Legenda />
             <BannerAlertas issues={issues} />

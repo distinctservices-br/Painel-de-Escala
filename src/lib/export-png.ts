@@ -194,6 +194,12 @@ export async function gerarPngTecnico(
         const status  = celula?.status ?? "trabalho";
         const lojas   = getLojasParaDia(tec, dia, ano, escala.mes, celula);
 
+        // Effective regular schedule (per-day override or technician default)
+        const horarioEfetivo = celula?.horarioOverride ?? tec.horarioPadrao;
+
+        // Effective exaustão schedule (per-day override or default "05h00 - 09h00")
+        const horarioExaustao = celula?.horarioExaustaoOverride ?? "05h00 - 09h00";
+
         // Cell background
         let bg = isSat || isSun ? C.weekendBg : (wi % 2 === 0 ? C.cellBg : C.cellBgAlt);
         if (status === "folga")    bg = C.folgaBg;
@@ -243,37 +249,18 @@ export async function gerarPngTecnico(
           }
 
           // Schedule time: always at a fixed distance from cell bottom
-          const scheduleY = rowY + CELL_H - 8;
-          ctx.fillStyle = C.txtFaint;
-          ctx.font = `400 10px -apple-system, system-ui, sans-serif`;
-          ctx.textAlign = "center";
-          ctx.fillText(tec.horarioPadrao, cellX + DAY_COL / 2, scheduleY);
-          ctx.textAlign = "left";
+          if (status !== "exaustao") {
+            const scheduleY = rowY + CELL_H - 8;
+            ctx.fillStyle = C.txtFaint;
+            ctx.font = `400 10px -apple-system, system-ui, sans-serif`;
+            ctx.textAlign = "center";
+            ctx.fillText(horarioEfetivo, cellX + DAY_COL / 2, scheduleY);
+            ctx.textAlign = "left";
+          }
 
           // Status badge (PLANTÃO or EXAUSTÃO)
           if (status === "plantao") {
-            // Small badge aligned to top-right, same line as day number
             const label = "PLANTÃO";
-            ctx.font = `700 9px -apple-system, system-ui, sans-serif`;
-            const tw = ctx.measureText(label).width;
-            const bw = tw + 10;
-            const bh = 15;
-            const bx = cellX + DAY_COL - bw - 8; // right-aligned inside cell
-            const by = rowY + 8;                  // same vertical area as day number
-
-            ctx.strokeStyle = C.plantaoBorder;
-            ctx.lineWidth = 0.8;
-            roundRect(ctx, bx, by, bw, bh, 3);
-            ctx.stroke();
-
-            ctx.fillStyle = C.plantaoTxt;
-            ctx.font = `700 9px -apple-system, system-ui, sans-serif`;
-            ctx.textAlign = "center";
-            ctx.fillText(label, bx + bw / 2, by + 10);
-            ctx.textAlign = "left";
-          } else if (status === "exaustao") {
-            // Small badge aligned to top-right, same line as day number
-            const label = "EXAUSTÃO";
             ctx.font = `700 9px -apple-system, system-ui, sans-serif`;
             const tw = ctx.measureText(label).width;
             const bw = tw + 10;
@@ -281,22 +268,51 @@ export async function gerarPngTecnico(
             const bx = cellX + DAY_COL - bw - 8;
             const by = rowY + 8;
 
-            ctx.strokeStyle = C.exaustBorder;
+            ctx.strokeStyle = C.plantaoBorder;
             ctx.lineWidth = 0.8;
             roundRect(ctx, bx, by, bw, bh, 3);
+            ctx.stroke();
+
+            ctx.fillStyle = C.plantaoTxt;
+            ctx.textAlign = "center";
+            ctx.fillText(label, cellX + DAY_COL / 2 + (bw / 2), by + 10);
+            ctx.textAlign = "left";
+          } else if (status === "exaustao") {
+            // Draw exaustão schedule time + badge together on the top-right,
+            // same line as the day number
+
+            const badgeLabel = "EXAUSTÃO";
+            ctx.font = `700 9px -apple-system, system-ui, sans-serif`;
+            const badgeTw = ctx.measureText(badgeLabel).width;
+            const badgeW  = badgeTw + 10;
+            const badgeH  = 15;
+
+            ctx.font = `400 9px -apple-system, system-ui, sans-serif`;
+            const timeTw = ctx.measureText(horarioExaustao).width;
+
+            const GAP       = 5;  // space between time and badge
+            const totalW    = timeTw + GAP + badgeW;
+            const startX    = cellX + DAY_COL - totalW - 8;
+            const topY      = rowY + 8;
+
+            // Draw schedule time (left of badge)
+            ctx.fillStyle = C.exaustTxt;
+            ctx.font = `400 9px -apple-system, system-ui, sans-serif`;
+            ctx.textAlign = "left";
+            ctx.fillText(horarioExaustao, startX, topY + 10);
+
+            // Draw badge (right of time)
+            const bx = startX + timeTw + GAP;
+            const by = topY;
+            ctx.strokeStyle = C.exaustBorder;
+            ctx.lineWidth = 0.8;
+            roundRect(ctx, bx, by, badgeW, badgeH, 3);
             ctx.stroke();
 
             ctx.fillStyle = C.exaustTxt;
             ctx.font = `700 9px -apple-system, system-ui, sans-serif`;
             ctx.textAlign = "center";
-            ctx.fillText(label, bx + bw / 2, by + 10);
-            ctx.textAlign = "left";
-
-            // Extra exaustão time pinned to bottom
-            ctx.fillStyle = C.exaustTxt;
-            ctx.font = `500 10px -apple-system, system-ui, sans-serif`;
-            ctx.textAlign = "center";
-            ctx.fillText("05h00 - 09h00", cellX + DAY_COL / 2, rowY + CELL_H - 10);
+            ctx.fillText(badgeLabel, bx + badgeW / 2, by + 10);
             ctx.textAlign = "left";
           }
         }

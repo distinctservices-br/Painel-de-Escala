@@ -16,6 +16,7 @@ export type CelulaEscala = {
   observacao?: string;
   lojasOverride?: string[] | null;
   horarioOverride?: string | null;
+  horarioExaustaoOverride?: string | null;
 };
 
 export type EscalaMensal = {

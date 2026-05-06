@@ -5,6 +5,7 @@ import {
   ContextMenu,
   ContextMenuContent,
   ContextMenuItem,
+  ContextMenuSeparator,
   ContextMenuTrigger,
 } from "@/components/ui/context-menu";
 import {
@@ -66,6 +67,7 @@ export function EscalaCelula({
   onChange,
   onLojasChange,
   onHorarioChange,
+  onHorarioExaustaoChange,
 }: {
   tecnico: Tecnico;
   dia: number;
@@ -77,20 +79,25 @@ export function EscalaCelula({
   onChange: (patch: Partial<CelulaEscala>) => void;
   onLojasChange: (novasLojas: string[]) => void;
   onHorarioChange: (novoHorario: string | null) => void;
+  onHorarioExaustaoChange: (novoHorario: string | null) => void;
 }) {
   const { regras = REGRAS_PADRAO } = useRegras();
   const [editingLojas, setEditingLojas] = useState(false);
   const [editandoHorario, setEditandoHorario] = useState(false);
+  const [editandoHorarioExaustao, setEditandoHorarioExaustao] = useState(false);
   const [customLoja, setCustomLoja] = useState("");
   
   const status = celula.status;
   const isFolga = status === "folga";
   const isPlantao = status === "plantao";
   const isTrabalho = status === "trabalho";
+  const isExaustao = status === "exaustao";
   
   const lojas = getLojasParaDia(tecnico, dia, ano, mes, celula);
   const isFolgaInvalida = !isWeekend && isFolga && regras.folgaApenasFds;
+  
   const horarioEfetivo = celula?.horarioOverride ?? tecnico.horarioPadrao;
+  const horarioExaustao = celula?.horarioExaustaoOverride ?? "05h00 - 09h00";
 
   function parseHorario(h: string) {
     const match = h.match(/(\d{2})h(\d{2})\s*-\s*(\d{2})h(\d{2})/);
@@ -105,11 +112,21 @@ export function EscalaCelula({
     entradaH: "08", entradaM: "00", saidaH: "16", saidaM: "20"
   });
 
+  const [horarioExaustaoEdit, setHorarioExaustaoEdit] = useState({
+    entradaH: "05", entradaM: "00", saidaH: "09", saidaM: "00"
+  });
+
   useEffect(() => {
     if (editandoHorario) {
       setHorario(parseHorario(horarioEfetivo));
     }
   }, [editandoHorario, horarioEfetivo]);
+
+  useEffect(() => {
+    if (editandoHorarioExaustao) {
+      setHorarioExaustaoEdit(parseHorario(horarioExaustao));
+    }
+  }, [editandoHorarioExaustao, horarioExaustao]);
 
   const handleStatusClick = () => {
     onChange({ status: ciclar(status, isWeekend, regras.folgaApenasFds) });
@@ -263,6 +280,106 @@ export function EscalaCelula({
                   </DialogContent>
                 </Dialog>
 
+                <Dialog open={editandoHorarioExaustao} onOpenChange={setEditandoHorarioExaustao}>
+                  <DialogContent
+                    className="max-w-xs p-4"
+                    onOpenAutoFocus={e => e.preventDefault()}
+                    onPointerDownOutside={e => e.preventDefault()}
+                    onInteractOutside={e => e.preventDefault()}
+                  >
+                    <DialogHeader>
+                      <DialogTitle className="text-sm font-medium text-blue-400">
+                        Horário de exaustão — {tecnico.nome}, dia {dia}/{mes}
+                      </DialogTitle>
+                    </DialogHeader>
+
+                    <div className="space-y-4 pt-1">
+                      <div className="space-y-1.5">
+                        <label className="text-xs text-zinc-400">Entrada</label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            className="w-16 h-9 text-center text-sm"
+                            maxLength={2}
+                            value={horarioExaustaoEdit.entradaH}
+                            onChange={e => setHorarioExaustaoEdit(h => ({
+                              ...h, entradaH: e.target.value.replace(/\D/g, '').slice(0, 2)
+                            }))}
+                            placeholder="05"
+                          />
+                          <span className="text-zinc-400 font-medium">h</span>
+                          <Input
+                            className="w-16 h-9 text-center text-sm"
+                            maxLength={2}
+                            value={horarioExaustaoEdit.entradaM}
+                            onChange={e => setHorarioExaustaoEdit(h => ({
+                              ...h, entradaM: e.target.value.replace(/\D/g, '').slice(0, 2)
+                            }))}
+                            placeholder="00"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="space-y-1.5">
+                        <label className="text-xs text-zinc-400">Saída</label>
+                        <div className="flex items-center gap-2">
+                          <Input
+                            className="w-16 h-9 text-center text-sm"
+                            maxLength={2}
+                            value={horarioExaustaoEdit.saidaH}
+                            onChange={e => setHorarioExaustaoEdit(h => ({
+                              ...h, saidaH: e.target.value.replace(/\D/g, '').slice(0, 2)
+                            }))}
+                            placeholder="09"
+                          />
+                          <span className="text-zinc-400 font-medium">h</span>
+                          <Input
+                            className="w-16 h-9 text-center text-sm"
+                            maxLength={2}
+                            value={horarioExaustaoEdit.saidaM}
+                            onChange={e => setHorarioExaustaoEdit(h => ({
+                              ...h, saidaM: e.target.value.replace(/\D/g, '').slice(0, 2)
+                            }))}
+                            placeholder="00"
+                          />
+                        </div>
+                      </div>
+
+                      <div className="flex gap-2">
+                        <Button
+                          className="flex-1 h-8 text-sm bg-blue-900 hover:bg-blue-800 text-blue-100"
+                          onClick={() => {
+                            const formatted = `${horarioExaustaoEdit.entradaH}h${horarioExaustaoEdit.entradaM} - ${horarioExaustaoEdit.saidaH}h${horarioExaustaoEdit.saidaM}`;
+                            onHorarioExaustaoChange(formatted);
+                            setEditandoHorarioExaustao(false);
+                          }}
+                        >
+                          Aplicar
+                        </Button>
+                        <Button
+                          variant="outline"
+                          className="h-8 text-sm px-3"
+                          onClick={() => setEditandoHorarioExaustao(false)}
+                        >
+                          Cancelar
+                        </Button>
+                      </div>
+
+                      {celula?.horarioExaustaoOverride && (
+                        <button
+                          type="button"
+                          className="w-full text-xs text-zinc-500 hover:text-zinc-300 text-center pt-1"
+                          onClick={() => {
+                            onHorarioExaustaoChange(null);
+                            setEditandoHorarioExaustao(false);
+                          }}
+                        >
+                          ↺ Restaurar padrão (05h00 - 09h00)
+                        </button>
+                      )}
+                    </div>
+                  </DialogContent>
+                </Dialog>
+
                 <div
                   className="flex items-center justify-center flex-1 cursor-pointer"
                   onClick={handleStatusClick}
@@ -391,10 +508,16 @@ export function EscalaCelula({
               </div>
             </ContextMenuTrigger>
           </TooltipTrigger>
-          <TooltipContent side="top" className="text-xs">
-            <p className="font-medium">{horarioEfetivo}</p>
+          <TooltipContent side="top" className="text-xs space-y-1">
+            <p className="font-medium text-zinc-200">{horarioEfetivo}</p>
+            {isExaustao && (
+              <p className="font-medium text-blue-400">{horarioExaustao}</p>
+            )}
             {celula?.horarioOverride && (
-              <p className="text-zinc-400">Horário personalizado</p>
+              <p className="text-zinc-500">Horário personalizado</p>
+            )}
+            {celula?.horarioExaustaoOverride && (
+              <p className="text-zinc-500">Exaustão personalizada</p>
             )}
             {lojas.length > 0 && (
               <p className="text-zinc-400">{lojas.join(" · ")}</p>
@@ -429,6 +552,26 @@ export function EscalaCelula({
                 <RotateCcw className="w-3.5 h-3.5 mr-2" />
                 Restaurar horário padrão
               </ContextMenuItem>
+            )}
+            {isExaustao && (
+              <>
+                <ContextMenuSeparator />
+                <ContextMenuItem
+                  onSelect={() => setTimeout(() => setEditandoHorarioExaustao(true), 50)}
+                >
+                  <Clock className="w-3.5 h-3.5 mr-2 text-blue-400" />
+                  <span className="text-blue-400">Alterar horário de exaustão</span>
+                </ContextMenuItem>
+                {celula?.horarioExaustaoOverride && (
+                  <ContextMenuItem
+                    onSelect={() => onHorarioExaustaoChange(null)}
+                    className="text-zinc-500"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5 mr-2" />
+                    Restaurar exaustão padrão (05h00 - 09h00)
+                  </ContextMenuItem>
+                )}
+              </>
             )}
           </ContextMenuContent>
         </ContextMenu>
