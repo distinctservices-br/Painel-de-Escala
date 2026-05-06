@@ -248,10 +248,10 @@ export async function gerarPngTecnico(
             );
           }
 
-          // Schedule time: always at a fixed distance from cell bottom
-          if (status !== "exaustao") {
+          // Draw regular schedule time at bottom for ALL working statuses
+          if (status !== "folga") {
             const scheduleY = rowY + CELL_H - 8;
-            ctx.fillStyle = C.txtFaint;
+            ctx.fillStyle = status === "exaustao" ? C.exaustTxt : C.txtFaint;
             ctx.font = `400 10px -apple-system, system-ui, sans-serif`;
             ctx.textAlign = "center";
             ctx.fillText(horarioEfetivo, cellX + DAY_COL / 2, scheduleY);
@@ -275,7 +275,7 @@ export async function gerarPngTecnico(
 
             ctx.fillStyle = C.plantaoTxt;
             ctx.textAlign = "center";
-            ctx.fillText(label, cellX + DAY_COL / 2 + (bw / 2), by + 10);
+            ctx.fillText(label, bx + bw / 2, by + 10);
             ctx.textAlign = "left";
           } else if (status === "exaustao") {
             // Draw exaustão schedule time + badge together on the top-right,
