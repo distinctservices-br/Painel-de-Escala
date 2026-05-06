@@ -13,6 +13,7 @@ export function EscalaTabela({
   onSelecionarTecnico,
   onCelulaChange,
   onLojasChange,
+  onHorarioChange,
 }: {
   ano: number;
   mes: number;
@@ -22,6 +23,7 @@ export function EscalaTabela({
   onSelecionarTecnico: (id: string) => void;
   onCelulaChange: (tecId: string, dia: number, patch: Partial<CelulaEscala>) => void;
   onLojasChange: (tecId: string, dia: number, novasLojas: string[]) => void;
+  onHorarioChange: (tecId: string, dia: number, novoHorario: string | null) => void;
 }) {
   const ativos = tecnicos.filter((t) => t.ativo);
   const nd = diasNoMes(ano, mes);
@@ -116,6 +118,7 @@ export function EscalaTabela({
                       isProblema={isProblema}
                       onChange={(patch) => onCelulaChange(tec.id, dia, patch)}
                       onLojasChange={(novasLojas) => onLojasChange(tec.id, dia, novasLojas)}
+                      onHorarioChange={(novoHorario) => onHorarioChange(tec.id, dia, novoHorario)}
                     />
                   );
                 })}

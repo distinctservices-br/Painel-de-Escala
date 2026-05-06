@@ -48,11 +48,27 @@ export function useEscala(ano: number, mes: number) {
     saveMutation.mutate(novaEscala);
   }, [escala, saveMutation]);
 
+  const atualizarHorario = useCallback((tecId: string, dia: number, novoHorario: string | null) => {
+    if (!escala) return;
+    const key = `${tecId}:${dia}`;
+    const atual = escala.celulas[key] ?? { status: "trabalho" };
+    const novaCelula: CelulaEscala = {
+      ...atual,
+      horarioOverride: novoHorario,
+    };
+    const novaEscala: EscalaMensal = {
+      ...escala,
+      celulas: { ...escala.celulas, [key]: novaCelula },
+    };
+    saveMutation.mutate(novaEscala);
+  }, [escala, saveMutation]);
+
   return { 
     escala, 
     isLoading,
     substituirEscala: saveMutation.mutate, 
     atualizarCelula,
-    atualizarLojas
+    atualizarLojas,
+    atualizarHorario
   };
 }
