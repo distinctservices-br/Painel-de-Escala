@@ -1,0 +1,12 @@
+-- Segurança (aplicada em 14/12/2026)
+-- * Lista de usuários permitidos (public.usuarios_permitidos)
+-- * Políticas RLS: só o dono e só usuários permitidos, apenas para "authenticated"
+-- * anon sem nenhuma permissão nas tabelas
+-- * Limite de 120 escritas por minuto por usuário e de 50 técnicos por usuário
+-- * Validação de tamanho dos dados
+-- * Novos cadastros não gravam nada (trigger handle_new_user removido)
+-- Veja o SQL completo aplicado no histórico de migrações do Supabase (nome: seguranca).
+--
+-- Para dar acesso a um novo usuário (rodar no SQL Editor do Supabase):
+--   insert into public.usuarios_permitidos (user_id, email)
+--   select id, email from auth.users where email = 'novo@email.com';

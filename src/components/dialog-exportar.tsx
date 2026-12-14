@@ -11,6 +11,7 @@ import { exportarExcel } from "@/lib/export-excel";
 import { gerarPngTecnico } from "@/lib/export-png";
 import { getEscala } from "@/lib/storage";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 const MESES = [
   "Janeiro","Fevereiro","Março","Abril","Maio","Junho",
@@ -38,6 +39,7 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
     tecsAtivos.map(t => t.id)
   );
   const [loading, setLoading] = useState(false);
+  const [progresso, setProgresso] = useState<{ atual: number; total: number } | null>(null);
 
   // Ao abrir, volta para o mês da tela e marca todos os técnicos
   useEffect(() => {
@@ -68,13 +70,7 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
     return () => { cancelled = true; };
   }, [ano, mes, open]);
 
-  const tecPngSelecionado = tecsSelecionados[0] ?? tecsAtivos[0]?.id ?? "";
-
   function toggleTec(id: string) {
-    if (formato === "png") {
-      setTecsSelecionados([id]);
-      return;
-    }
     setTecsSelecionados(prev =>
       prev.includes(id) ? prev.filter(t => t !== id) : [...prev, id]
     );
@@ -104,15 +100,22 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
         const tecsFiltrados = tecnicos.filter(t => tecsSelecionados.includes(t.id));
         await exportarExcel(escala, tecsFiltrados, nomeMes, ano, regras);
       } else {
-        const tec = tecnicos.find(t => t.id === tecPngSelecionado);
-        if (tec) {
-          const logoUrl = await carregarLogo();
-          await gerarPngTecnico(escala, tec, nomeMes, ano, logoUrl, regras);
+        // Uma imagem por técnico, em sequência
+        const selecionados = tecsAtivos.filter(t => tecsSelecionados.includes(t.id));
+        const logoUrl = await carregarLogo();
+        for (let i = 0; i < selecionados.length; i++) {
+          setProgresso({ atual: i + 1, total: selecionados.length });
+          await gerarPngTecnico(escala, selecionados[i], nomeMes, ano, logoUrl, regras);
+          // pausa curta para o navegador aceitar vários downloads
+          if (i < selecionados.length - 1) await new Promise(r => setTimeout(r, 700));
         }
       }
       onClose();
+    } catch (e) {
+      toast.error("Erro ao exportar", { description: e instanceof Error ? e.message : undefined });
     } finally {
       setLoading(false);
+      setProgresso(null);
     }
   }
 
@@ -129,11 +132,7 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
         <div className="space-y-5 pt-1">
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground uppercase tracking-wide">Formato</Label>
-            <Tabs value={formato} onValueChange={v => {
-              setFormato(v as "excel" | "png");
-              if (v === "png") setTecsSelecionados([tecsAtivos[0]?.id ?? ""]);
-              else setTecsSelecionados(tecsAtivos.map(t => t.id));
-            }}>
+            <Tabs value={formato} onValueChange={v => setFormato(v as "excel" | "png")}>
               <TabsList className="w-full">
                 <TabsTrigger value="excel" className="flex-1">Excel (.xlsx)</TabsTrigger>
                 <TabsTrigger value="png" className="flex-1">Imagem (.png)</TabsTrigger>
@@ -187,17 +186,15 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <Label className="text-xs text-muted-foreground uppercase tracking-wide">
-                {formato === "png" ? "Técnico" : "Técnicos"}
+                Técnicos {tecsSelecionados.length > 0 && `(${tecsSelecionados.length})`}
               </Label>
-              {formato === "excel" && (
-                <button
-                  type="button"
-                  className="text-xs text-muted-foreground hover:text-foreground"
-                  onClick={() => setTecsSelecionados(todosChecked ? [] : tecsAtivos.map(t => t.id))}
-                >
-                  {todosChecked ? "Desmarcar todos" : "Marcar todos"}
-                </button>
-              )}
+              <button
+                type="button"
+                className="text-xs text-muted-foreground hover:text-foreground"
+                onClick={() => setTecsSelecionados(todosChecked ? [] : tecsAtivos.map(t => t.id))}
+              >
+                {todosChecked ? "Desmarcar todos" : "Marcar todos"}
+              </button>
             </div>
 
             <div className="space-y-1 max-h-48 overflow-y-auto pr-1">
@@ -207,16 +204,11 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
                   role="button"
                   className={cn(
                     "flex items-center gap-2.5 px-3 py-2 rounded-lg cursor-pointer border transition-colors",
-                    formato === "png" && tecPngSelecionado === tec.id ? "border-primary bg-secondary" : 
-                    formato === "excel" && tecsSelecionados.includes(tec.id) ? "border-primary/40 bg-secondary/60" : "border-border hover:bg-secondary/40"
+                    tecsSelecionados.includes(tec.id) ? "border-primary/40 bg-secondary/60" : "border-border hover:bg-secondary/40"
                   )}
                   onClick={() => toggleTec(tec.id)}
                 >
-                  {formato === "excel" ? (
-                    <Checkbox checked={tecsSelecionados.includes(tec.id)} className="pointer-events-none" tabIndex={-1} />
-                  ) : (
-                    <div className={cn("w-3.5 h-3.5 rounded-full border-2", tecPngSelecionado === tec.id ? "border-primary bg-primary" : "border-muted-foreground/50")} />
-                  )}
+                  <Checkbox checked={tecsSelecionados.includes(tec.id)} className="pointer-events-none" tabIndex={-1} />
                   <div>
                     <p className="text-sm font-medium leading-none">{tec.nome}</p>
                     <p className="text-xs text-muted-foreground mt-0.5">{tec.horarioPadrao}</p>
@@ -226,9 +218,19 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
             </div>
           </div>
 
+          {formato === "png" && tecsSelecionados.length > 1 && (
+            <p className="text-xs text-muted-foreground">
+              Vai baixar uma imagem por técnico, uma depois da outra. Se o navegador perguntar, permita vários downloads.
+            </p>
+          )}
+
           <Button className="w-full" onClick={handleExportar} disabled={!escala || tecsSelecionados.length === 0 || loading || loadingEscala}>
             <Download className="w-4 h-4 mr-2" />
-            {loading ? "Gerando..." : `Exportar ${formato === "excel" ? "Excel" : "PNG"}`}
+            {loading
+              ? progresso ? `Gerando ${progresso.atual} de ${progresso.total}...` : "Gerando..."
+              : formato === "excel"
+                ? "Exportar Excel"
+                : tecsSelecionados.length > 1 ? `Exportar ${tecsSelecionados.length} imagens` : "Exportar imagem"}
           </Button>
         </div>
       </DialogContent>

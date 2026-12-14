@@ -304,7 +304,7 @@ function EditorCelula({
               setNovaLoja("");
             }}
           >
-            <Input value={novaLoja} onChange={(e) => setNovaLoja(e.target.value)} placeholder="Outra loja" className="h-7 text-xs" />
+            <Input value={novaLoja} onChange={(e) => setNovaLoja(e.target.value)} placeholder="Outra loja" maxLength={40} className="h-7 text-xs" />
             <Button type="submit" size="sm" variant="outline" className="h-7 px-2 text-xs">
               Adicionar
             </Button>

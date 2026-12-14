@@ -6,11 +6,13 @@ const AuthCallback = () => {
   const navigate = useNavigate();
 
   useEffect(() => {
-    supabase.auth.onAuthStateChange((event, session) => {
-      if (event === "SIGNED_IN" && session) {
-        navigate("/");
-      }
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      navigate(session ? "/" : "/login", { replace: true });
     });
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, session) => {
+      if (event === "SIGNED_IN" && session) navigate("/", { replace: true });
+    });
+    return () => subscription.unsubscribe();
   }, [navigate]);
 
   return (

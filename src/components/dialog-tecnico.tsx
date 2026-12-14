@@ -102,7 +102,7 @@ export function DialogTecnico({
                 id="nome"
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
-                placeholder="Ex: Ygor" autoFocus
+                placeholder="Ex: Ygor" autoFocus maxLength={60}
               />
             </div>
             <div className="space-y-1.5">
@@ -125,6 +125,7 @@ export function DialogTecnico({
               <Label htmlFor="hubs">Lojas que atende (opcional)</Label>
               <Input
                 id="hubs"
+                maxLength={40}
                 value={hubInput}
                 onChange={(e) => setHubInput(e.target.value)}
                 onKeyDown={(e) => {

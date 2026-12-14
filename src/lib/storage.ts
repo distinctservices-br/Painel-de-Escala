@@ -40,10 +40,10 @@ export async function saveTecnico(tecnico: Partial<Tecnico> & { id?: string }) {
 
   const payload: Record<string, unknown> = {
     user_id: user.id,
-    nome: tecnico.nome,
-    horario_padrao: tecnico.horarioPadrao,
+    nome: (tecnico.nome ?? "").trim().slice(0, 60),
+    horario_padrao: (tecnico.horarioPadrao ?? "").slice(0, 30),
     trabalha_fds: tecnico.trabalhaFds ?? true,
-    hubs: tecnico.hubs ?? [],
+    hubs: (tecnico.hubs ?? []).map((h) => h.trim().slice(0, 40)).filter(Boolean).slice(0, 50),
     ativo: tecnico.ativo ?? true,
     lojas_por_dia: tecnico.lojasPorDia ?? {},
     updated_at: new Date().toISOString(),
