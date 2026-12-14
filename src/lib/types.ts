@@ -35,8 +35,8 @@ export type CelulaEscala = {
 export type MetaEscala = {
   /** Dias seguidos trabalhados antes da primeira semana gerada */
   streakEntrada?: Record<string, number>;
-  /** Plano da última semana (que continua no mês seguinte) */
-  ultimaSemana?: { segunda: string; inicioPar: Record<string, number> };
+  /** Dia da semana em que começa a folga de cada técnico (0 = seg ... 6 = dom) */
+  fase?: Record<string, number>;
   seed?: number;
   versao?: number;
 };

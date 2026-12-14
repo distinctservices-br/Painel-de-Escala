@@ -120,53 +120,33 @@ export function validarEscala(
     }
   }
 
-  // Semanas completas dentro do mês
-  const semanas: number[] = [];
-  for (let d = primeiro; d + 6 <= nd; d++) {
-    if (weekdayMon0(escala.ano, escala.mes, d) === 0) semanas.push(d);
-  }
-
   for (const tec of ativos) {
-    for (const seg of semanas) {
-      const folgas: number[] = [];
-      for (let d = seg; d < seg + 7; d++) if (ehFolga(escala, tec.id, d)) folgas.push(d);
-      if (folgas.length !== 2) {
-        issues.push({
-          tipo: "folgas-semana",
-          severidade: "erro",
-          mensagem: `${tec.nome}: ${folgas.length} folga(s) na semana de ${seg} a ${seg + 6} (o certo são 2)`,
-          tecnicoRelacionado: tec.id,
-          diaRelacionado: seg,
-        });
-      } else if (folgas[1] - folgas[0] !== 1) {
+    // Blocos de folga: o normal são 2 dias seguidos
+    let d = primeiro;
+    while (d <= nd) {
+      if (!ehFolga(escala, tec.id, d)) { d++; continue; }
+      let fim = d;
+      while (fim + 1 <= nd && ehFolga(escala, tec.id, fim + 1)) fim++;
+      const n = fim - d + 1;
+      const tocaBorda = d === primeiro || fim === nd;
+      if (n === 1 && !tocaBorda) {
         issues.push({
           tipo: "folgas-separadas",
           severidade: "aviso",
-          mensagem: `${tec.nome}: folgas separadas na semana de ${seg} a ${seg + 6} (dias ${folgas[0]} e ${folgas[1]})`,
+          mensagem: `${tec.nome}: folga de 1 dia só no dia ${d}`,
           tecnicoRelacionado: tec.id,
-          diaRelacionado: seg,
+          diaRelacionado: d,
         });
-      }
-    }
-
-    // Semanas parciais: nunca mais de 2 folgas
-    const parciais: [number, number][] = [];
-    const primeiraSeg = semanas[0] ?? nd + 1;
-    if (primeiraSeg > primeiro) parciais.push([primeiro, Math.min(primeiraSeg - 1, nd)]);
-    const ultimaSeg = semanas[semanas.length - 1];
-    if (ultimaSeg !== undefined && ultimaSeg + 7 <= nd) parciais.push([ultimaSeg + 7, nd]);
-    for (const [a, b] of parciais) {
-      let n = 0;
-      for (let d = a; d <= b; d++) if (ehFolga(escala, tec.id, d)) n++;
-      if (n > 2) {
+      } else if (n > 2) {
         issues.push({
           tipo: "folgas-semana",
-          severidade: "erro",
-          mensagem: `${tec.nome}: ${n} folgas entre os dias ${a} e ${b} (máximo 2 por semana)`,
+          severidade: "aviso",
+          mensagem: `${tec.nome}: ${n} folgas seguidas (dias ${d} a ${fim})`,
           tecnicoRelacionado: tec.id,
-          diaRelacionado: a,
+          diaRelacionado: d,
         });
       }
+      d = fim + 1;
     }
 
     // Quem não trabalha no FDS
@@ -195,24 +175,6 @@ export function validarEscala(
         mensagem: `${tec.nome}: ${seq} dias seguidos trabalhando (máximo ${regras.maxDiasConsecutivos})`,
         tecnicoRelacionado: tec.id,
       });
-    }
-  }
-
-  // FDS completo de folga (objetivo)
-  let fdsNoMes = 0;
-  for (let d = primeiro; d < nd; d++) if (weekdayMon0(escala.ano, escala.mes, d) === 5) fdsNoMes++;
-  const alvo = Math.min(regras.minFdsCompletoFolga, fdsNoMes);
-  if (alvo > 0) {
-    for (const tec of ativos.filter((t) => t.trabalhaFds)) {
-      const n = fdsCompletosDeFolga(escala, tec.id, primeiro);
-      if (n < alvo) {
-        issues.push({
-          tipo: "fds-completo",
-          severidade: "aviso",
-          mensagem: `${tec.nome}: sem fim de semana completo de folga no mês`,
-          tecnicoRelacionado: tec.id,
-        });
-      }
     }
   }
 

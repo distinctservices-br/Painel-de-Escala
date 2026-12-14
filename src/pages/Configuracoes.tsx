@@ -220,16 +220,8 @@ const Configuracoes = () => {
               </div>
             </Secao>
 
-            <Secao titulo="Folgas" texto="Todos são 5x2: 2 folgas seguidas por semana (segunda a domingo).">
+            <Secao titulo="Folgas" texto="Todos são 5x2: trabalham 5 dias e folgam 2 seguidos. No mês, cada um mantém os mesmos dias de folga, e no mês seguinte os dias mudam.">
               <div className="space-y-4">
-                <Numero
-                  label="Fins de semana completos de folga por mês (objetivo)"
-                  ajuda="O sistema tenta cumprir. Se não der, avisa quem ficou sem."
-                  value={regras.minFdsCompletoFolga}
-                  min={0}
-                  max={4}
-                  onChange={(v) => setRegras({ ...regras, minFdsCompletoFolga: v })}
-                />
                 <Numero
                   label="Máximo de dias seguidos trabalhando"
                   value={regras.maxDiasConsecutivos}

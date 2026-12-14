@@ -45,11 +45,11 @@ export function CardsStatus({
   const primeiro = primeiroDia5x2(escala.ano, escala.mes, regras.dataInicio5x2) ?? 1;
 
   const falhasCobertura = issues.filter((i) => i.tipo === "cobertura-fds" || i.tipo === "turno-fds");
-  const falhas5x2 = issues.filter((i) => i.tipo === "folgas-semana" || i.tipo === "sequencia");
+  const falhas5x2 = issues.filter((i) => i.tipo === "sequencia");
   const tecs5x2ComErro = new Set(falhas5x2.map((i) => i.tecnicoRelacionado));
 
   const comFds = ativos.filter((t) => t.trabalhaFds);
-  const semFdsCompleto = comFds.filter((t) => fdsCompletosDeFolga(escala, t.id, primeiro) < Math.max(1, regras.minFdsCompletoFolga));
+  const semFdsCompleto = comFds.filter((t) => fdsCompletosDeFolga(escala, t.id, primeiro) < 1);
 
   let maiorSeq = 0;
   let donoSeq = "";
@@ -75,7 +75,7 @@ export function CardsStatus({
         icone={<CalendarCheck2 className="h-4 w-4" />}
         ok={tecs5x2ComErro.size === 0}
         valor={tecs5x2ComErro.size === 0 ? "Todos certos" : `${tecs5x2ComErro.size} com problema`}
-        detalhe="2 folgas seguidas por semana"
+        detalhe={`5 dias de trabalho e 2 de folga, máximo ${regras.maxDiasConsecutivos} seguidos`}
       />
       <Card
         titulo="Fim de semana completo de folga"
@@ -86,7 +86,7 @@ export function CardsStatus({
             <span className="text-sm font-normal text-muted-foreground"> de {comFds.length} técnicos</span>
           </span>
         }
-        detalhe={semFdsCompleto.length ? `Sem: ${semFdsCompleto.map((t) => t.nome).join(", ")}` : "Todos têm pelo menos um"}
+        detalhe="Quem folga sábado e domingo muda a cada mês"
       />
       <Card
         titulo="Maior sequência trabalhando"

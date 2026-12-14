@@ -40,13 +40,14 @@ export function DialogGerar({
           <AlertDialogDescription asChild>
             <div className="space-y-3 text-sm text-muted-foreground">
               <ul className="list-disc space-y-1 pl-5">
-                <li>5x2: cada técnico folga 2 dias seguidos por semana</li>
+                <li>5x2: trabalha 5 dias e folga 2 seguidos, nos mesmos dias durante o mês</li>
+                <li>Folgas espalhadas pela semana, sem esvaziar nenhum dia</li>
                 <li>
                   Fim de semana com pelo menos {regras.minTrabalhandoFimSemana}, entrando às {entradaCurta(regras.turnoFdsA)} e às{" "}
                   {entradaCurta(regras.turnoFdsB)}
                 </li>
                 <li>Máximo de {regras.maxDiasConsecutivos} dias seguidos trabalhando</li>
-                {regras.minFdsCompletoFolga > 0 && <li>Tenta dar {regras.minFdsCompletoFolga} fim de semana completo de folga para cada um</li>}
+                <li>Os dias de folga mudam em relação ao mês anterior</li>
               </ul>
               {primeiro !== null && primeiro > 1 && (
                 <p>Os dias 1 a {primeiro - 1} ficam como estão. A escala nova começa no dia {primeiro}.</p>

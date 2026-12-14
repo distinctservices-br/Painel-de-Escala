@@ -46,6 +46,12 @@ describe("gerador 5x2", () => {
       if (seed === 1) console.log(issues.map((i) => `${i.severidade}: ${i.mensagem}`).join("\n") || "sem problemas");
       expect(temViolacao).toBe(false);
       expect(issues.filter((i) => i.severidade === "erro")).toEqual([]);
+      // folgas espalhadas: nenhum dia útil com menos de 6 trabalhando
+      for (let d = mes === 12 ? 16 : 1; d <= diasNoMes(ano, mes); d++) {
+        const wd = weekdayMon0(ano, mes, d);
+        const trab = tecnicos.filter((t) => escala.celulas[`${t.id}:${d}`]?.status !== "folga").length;
+        if (wd < 5) expect(trab).toBeGreaterThanOrEqual(6);
+      }
       for (const t of tecnicos) expect(maiorSequencia(escala, t.id)).toBeLessThanOrEqual(5);
       if (mes === 12) expect(escala.celulas["ygor:15"]).toBeUndefined();
       anterior = escala;
