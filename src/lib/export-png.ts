@@ -1,4 +1,5 @@
-import { Tecnico, EscalaMensal } from "./types";
+import { Tecnico, EscalaMensal, RegrasConfig, REGRAS_PADRAO } from "./types";
+import { horarioDaCelula, entradaCurta, HORARIO_EXAUSTAO_PADRAO } from "./horarios";
 import { getLojasParaDia } from "./lojas-utils";
 
 // Monday-based weekday: 0=Mon ... 5=Sat, 6=Sun
@@ -65,7 +66,8 @@ export async function gerarPngTecnico(
   tec: Tecnico,
   nomeMes: string,
   ano: number,
-  logoDataUrl?: string      // optional base64 logo image
+  logoDataUrl?: string,     // optional base64 logo image
+  regras: RegrasConfig = REGRAS_PADRAO
 ): Promise<void> {
   const ndays  = new Date(ano, escala.mes, 0).getDate();
   const firstWd = getWd(ano, escala.mes, 1); // weekday of day 1 (0=Mon)
@@ -181,7 +183,14 @@ export async function gerarPngTecnico(
       const slot = week[wd];
       const cellX = wd * DAY_COL;
 
-      if (!slot || !slot.inMonth) {
+      if (slot && slot.inMonth && !escala.celulas[`${tec.id}:${slot.dia}`]) {
+        // Dia sem escala (antes do início da 5x2)
+        ctx.fillStyle = C.outOfMonthBg;
+        ctx.fillRect(cellX, rowY, DAY_COL, CELL_H);
+        ctx.fillStyle = C.txtFaint;
+        ctx.font = `700 16px -apple-system, system-ui, sans-serif`;
+        ctx.fillText(String(slot.dia).padStart(2, "0"), cellX + 10, rowY + 24);
+      } else if (!slot || !slot.inMonth) {
         // Out-of-month filler
         ctx.fillStyle = C.outOfMonthBg;
         ctx.fillRect(cellX, rowY, DAY_COL, CELL_H);
@@ -195,10 +204,10 @@ export async function gerarPngTecnico(
         const lojas   = getLojasParaDia(tec, dia, ano, escala.mes, celula);
 
         // Effective regular schedule (per-day override or technician default)
-        const horarioEfetivo = celula?.horarioOverride ?? tec.horarioPadrao;
+        const horarioEfetivo = horarioDaCelula(tec, celula, regras);
 
         // Effective exaustão schedule (per-day override or default "05h00 - 09h00")
-        const horarioExaustao = celula?.horarioExaustaoOverride ?? "05h00 - 09h00";
+        const horarioExaustao = celula?.horarioExaustaoOverride ?? HORARIO_EXAUSTAO_PADRAO;
 
         // Cell background
         let bg = isSat || isSun ? C.weekendBg : (wi % 2 === 0 ? C.cellBg : C.cellBgAlt);
@@ -249,7 +258,7 @@ export async function gerarPngTecnico(
           }
 
           // Draw regular schedule time at bottom for ALL working statuses
-          if (status !== "folga") {
+          {
             const scheduleY = rowY + CELL_H - 8;
             ctx.fillStyle = status === "exaustao" ? C.exaustTxt : C.txtFaint;
             ctx.font = `400 10px -apple-system, system-ui, sans-serif`;
@@ -260,7 +269,7 @@ export async function gerarPngTecnico(
 
           // Status badge (PLANTÃO or EXAUSTÃO)
           if (status === "plantao") {
-            const label = "PLANTÃO";
+            const label = `FDS ${entradaCurta(horarioEfetivo)}`;
             ctx.font = `700 9px -apple-system, system-ui, sans-serif`;
             const tw = ctx.measureText(label).width;
             const bw = tw + 10;

@@ -8,40 +8,56 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-
-const NOMES_MES = [
-  "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
-  "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro",
-];
+import { RegrasConfig } from "@/lib/types";
+import { NOMES_MES, primeiroDia5x2 } from "@/lib/datas";
+import { entradaCurta } from "@/lib/horarios";
 
 export function DialogGerar({
   open,
   onOpenChange,
   ano,
   mes,
+  regras,
+  temEscala,
   onConfirm,
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   ano: number;
   mes: number;
+  regras: RegrasConfig;
+  temEscala: boolean;
   onConfirm: () => void;
 }) {
+  const primeiro = primeiroDia5x2(ano, mes, regras.dataInicio5x2);
   return (
     <AlertDialog open={open} onOpenChange={onOpenChange}>
       <AlertDialogContent>
         <AlertDialogHeader>
-          <AlertDialogTitle className="font-medium">
-            Gerar nova escala
+          <AlertDialogTitle>
+            {temEscala ? "Gerar outra escala" : "Gerar escala"} de {NOMES_MES[mes - 1]} {ano}
           </AlertDialogTitle>
-          <AlertDialogDescription>
-            Isso vai sobrescrever a escala atual de {NOMES_MES[mes - 1]} {ano}.
-            Você poderá desfazer logo após.
+          <AlertDialogDescription asChild>
+            <div className="space-y-3 text-sm text-muted-foreground">
+              <ul className="list-disc space-y-1 pl-5">
+                <li>5x2: cada técnico folga 2 dias seguidos por semana</li>
+                <li>
+                  Fim de semana com pelo menos {regras.minTrabalhandoFimSemana}, entrando às {entradaCurta(regras.turnoFdsA)} e às{" "}
+                  {entradaCurta(regras.turnoFdsB)}
+                </li>
+                <li>Máximo de {regras.maxDiasConsecutivos} dias seguidos trabalhando</li>
+                {regras.minFdsCompletoFolga > 0 && <li>Tenta dar {regras.minFdsCompletoFolga} fim de semana completo de folga para cada um</li>}
+              </ul>
+              {primeiro !== null && primeiro > 1 && (
+                <p>Os dias 1 a {primeiro - 1} ficam como estão. A escala nova começa no dia {primeiro}.</p>
+              )}
+              {temEscala && <p>A escala atual será substituída. Você pode desfazer logo depois.</p>}
+            </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
         <AlertDialogFooter>
           <AlertDialogCancel>Cancelar</AlertDialogCancel>
-          <AlertDialogAction onClick={onConfirm}>Gerar escala</AlertDialogAction>
+          <AlertDialogAction onClick={onConfirm}>Gerar</AlertDialogAction>
         </AlertDialogFooter>
       </AlertDialogContent>
     </AlertDialog>

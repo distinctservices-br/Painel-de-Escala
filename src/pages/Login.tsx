@@ -49,7 +49,7 @@ const Login = () => {
       <div className="w-full max-w-sm space-y-6 rounded-xl border bg-card p-8 shadow-sm">
         <div className="space-y-2 text-center">
           <h1 className="text-2xl font-semibold tracking-tight">
-            Gerador de Escala
+            Painel de Escala
           </h1>
           <p className="text-sm text-muted-foreground">
             Entre com suas credenciais para acessar

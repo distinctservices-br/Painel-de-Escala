@@ -1,157 +1,202 @@
 import { supabase } from "./supabase";
-import { EscalaMensal, RegrasConfig, Tecnico, REGRAS_PADRAO } from "./types";
+import { CelulaEscala, EscalaMensal, MetaEscala, RegrasConfig, Tecnico, REGRAS_PADRAO } from "./types";
+
+async function usuarioAtual() {
+  const { data: { session } } = await supabase.auth.getSession();
+  return session?.user ?? null;
+}
+
+// ── Técnicos ────────────────────────────────────────────────────────────────
 
 export async function getTecnicos(): Promise<Tecnico[]> {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await usuarioAtual();
   if (!user) return [];
 
   const { data, error } = await supabase
-    .from('tecnicos')
-    .select('*')
-    .eq('user_id', user.id)
-    .order('ordem', { ascending: true });
+    .from("tecnicos")
+    .select("*")
+    .eq("user_id", user.id)
+    .order("ordem", { ascending: true })
+    .order("created_at", { ascending: true });
 
   if (error) throw error;
-  return data.map(t => ({
+  return (data ?? []).map((t) => ({
     id: t.id,
     nome: t.nome,
     horarioPadrao: t.horario_padrao,
-    hubs: t.hubs,
+    trabalhaFds: t.trabalha_fds ?? true,
+    hubs: t.hubs ?? [],
     ativo: t.ativo,
-    lojasPorDia: t.lojas_por_dia ?? {}
+    ordem: t.ordem ?? 0,
+    lojasPorDia: t.lojas_por_dia ?? {},
   }));
 }
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export async function saveTecnico(tecnico: Partial<Tecnico> & { id?: string }) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await usuarioAtual();
   if (!user) throw new Error("Não autenticado");
 
-  const payload = {
+  const payload: Record<string, unknown> = {
     user_id: user.id,
     nome: tecnico.nome,
     horario_padrao: tecnico.horarioPadrao,
-    hubs: tecnico.hubs,
-    ativo: tecnico.ativo,
-    lojas_por_dia: tecnico.lojasPorDia,
+    trabalha_fds: tecnico.trabalhaFds ?? true,
+    hubs: tecnico.hubs ?? [],
+    ativo: tecnico.ativo ?? true,
+    lojas_por_dia: tecnico.lojasPorDia ?? {},
+    updated_at: new Date().toISOString(),
   };
 
-  if (tecnico.id && tecnico.id.length > 20) { // UUID check
-    const { error } = await supabase
-      .from('tecnicos')
-      .update(payload)
-      .eq('id', tecnico.id);
+  if (tecnico.id && UUID_RE.test(tecnico.id)) {
+    const { error } = await supabase.from("tecnicos").update(payload).eq("id", tecnico.id);
     if (error) throw error;
   } else {
-    const { error } = await supabase
-      .from('tecnicos')
-      .insert([payload]);
+    // Novo técnico vai para o fim da lista
+    const { data: ult } = await supabase
+      .from("tecnicos")
+      .select("ordem")
+      .eq("user_id", user.id)
+      .lt("ordem", 99)
+      .order("ordem", { ascending: false })
+      .limit(1)
+      .maybeSingle();
+    payload.ordem = (ult?.ordem ?? 0) + 1;
+    const { error } = await supabase.from("tecnicos").insert([payload]);
     if (error) throw error;
   }
 }
 
+export async function reordenarTecnicos(ids: string[]) {
+  await Promise.all(
+    ids.map((id, i) => supabase.from("tecnicos").update({ ordem: i + 1 }).eq("id", id))
+  );
+}
+
 export async function deleteTecnico(id: string) {
-  const { error } = await supabase.from('tecnicos').delete().eq('id', id);
+  const { error } = await supabase.from("tecnicos").delete().eq("id", id);
   if (error) throw error;
 }
 
+// ── Escalas ─────────────────────────────────────────────────────────────────
+
+/** Separa as células reais das chaves internas ("__meta" etc.) */
+function lerCelulas(raw: Record<string, unknown> | null): { celulas: Record<string, CelulaEscala>; meta: MetaEscala } {
+  const celulas: Record<string, CelulaEscala> = {};
+  let meta: MetaEscala = {};
+  for (const [k, v] of Object.entries(raw ?? {})) {
+    if (k === "__meta") meta = { ...meta, ...(v as MetaEscala) };
+    else if (k === "__streakEntrada") meta.streakEntrada = meta.streakEntrada ?? (v as Record<string, number>);
+    else if (k.startsWith("__")) continue;
+    else celulas[k] = v as CelulaEscala;
+  }
+  return { celulas, meta };
+}
+
 export async function getEscala(ano: number, mes: number): Promise<EscalaMensal | null> {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await usuarioAtual();
   if (!user) return null;
 
   const { data, error } = await supabase
-    .from('escalas_mensais')
-    .select('*')
-    .eq('user_id', user.id)
-    .eq('ano', ano)
-    .eq('mes', mes)
+    .from("escalas_mensais")
+    .select("*")
+    .eq("user_id", user.id)
+    .eq("ano", ano)
+    .eq("mes", mes)
     .maybeSingle();
 
   if (error) throw error;
   if (!data) return null;
 
-  const celulas = data.celulas || {};
-  const streakEntrada = celulas["__streakEntrada"] as Record<string, number> | undefined;
-  const celulasLimpas = { ...celulas };
-  delete celulasLimpas["__streakEntrada"];
-  delete celulasLimpas["__lastFdsRestado"];
-
-  return {
-    ano: data.ano,
-    mes: data.mes,
-    celulas: celulasLimpas,
-    streakEntrada
-  };
+  const { celulas, meta } = lerCelulas(data.celulas);
+  return { ano: data.ano, mes: data.mes, celulas, meta };
 }
 
-export async function getEscalaAnterior(
-  ano: number,
-  mes: number
-): Promise<EscalaMensal | null> {
+export async function getEscalaAnterior(ano: number, mes: number): Promise<EscalaMensal | null> {
   const mesAnterior = mes === 1 ? 12 : mes - 1;
   const anoAnterior = mes === 1 ? ano - 1 : ano;
   return getEscala(anoAnterior, mesAnterior);
 }
 
 export async function saveEscala(escala: EscalaMensal) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await usuarioAtual();
   if (!user) throw new Error("Não autenticado");
 
-  const celulasCopy = { ...escala.celulas };
-  if (escala.streakEntrada) {
-    celulasCopy["__streakEntrada"] = escala.streakEntrada as any;
-  }
+  const celulas: Record<string, unknown> = { ...escala.celulas };
+  if (escala.meta) celulas["__meta"] = escala.meta;
 
-  const { error } = await supabase
-    .from('escalas_mensais')
-    .upsert({
+  const { error } = await supabase.from("escalas_mensais").upsert(
+    {
       user_id: user.id,
       ano: escala.ano,
       mes: escala.mes,
-      celulas: celulasCopy,
-      gerado_em: new Date().toISOString()
-    }, { 
-      onConflict: 'user_id,ano,mes' 
-    });
+      celulas,
+      gerado_em: new Date().toISOString(),
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id,ano,mes" }
+  );
 
   if (error) throw error;
 }
 
+export async function deleteEscala(ano: number, mes: number) {
+  const user = await usuarioAtual();
+  if (!user) throw new Error("Não autenticado");
+  const { error } = await supabase
+    .from("escalas_mensais")
+    .delete()
+    .eq("user_id", user.id)
+    .eq("ano", ano)
+    .eq("mes", mes);
+  if (error) throw error;
+}
+
+// ── Regras ──────────────────────────────────────────────────────────────────
+
 export async function getRegras(): Promise<RegrasConfig> {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await usuarioAtual();
   if (!user) return REGRAS_PADRAO;
 
   const { data, error } = await supabase
-    .from('regras_config')
-    .select('*')
-    .eq('user_id', user.id)
+    .from("regras_config")
+    .select("*")
+    .eq("user_id", user.id)
     .maybeSingle();
 
   if (error) throw error;
   if (!data) return REGRAS_PADRAO;
 
   return {
-    folgasSabadoPorTecnico: data.folgas_sabado_por_tecnico,
-    folgasDomingoPorTecnico: data.folgas_domingo_por_tecnico,
-    minTrabalhandoFimSemana: data.min_trabalhando_fim_semana,
-    maxDiasConsecutivos: data.max_dias_consecutivos,
-    folgaApenasFds: data.folga_apenas_fds ?? true
+    dataInicio5x2: data.data_inicio_5x2 ?? REGRAS_PADRAO.dataInicio5x2,
+    minTrabalhandoFimSemana: data.min_trabalhando_fim_semana ?? REGRAS_PADRAO.minTrabalhandoFimSemana,
+    minTrabalhandoDiaUtil: data.min_trabalhando_dia_util ?? REGRAS_PADRAO.minTrabalhandoDiaUtil,
+    minFdsCompletoFolga: data.min_fds_completo_folga ?? REGRAS_PADRAO.minFdsCompletoFolga,
+    maxDiasConsecutivos: data.max_dias_consecutivos ?? REGRAS_PADRAO.maxDiasConsecutivos,
+    turnoFdsA: data.turno_fds_a ?? REGRAS_PADRAO.turnoFdsA,
+    turnoFdsB: data.turno_fds_b ?? REGRAS_PADRAO.turnoFdsB,
   };
 }
 
 export async function saveRegras(regras: RegrasConfig) {
-  const { data: { user } } = await supabase.auth.getUser();
+  const user = await usuarioAtual();
   if (!user) throw new Error("Não autenticado");
 
-  const { error } = await supabase
-    .from('regras_config')
-    .upsert({
+  const { error } = await supabase.from("regras_config").upsert(
+    {
       user_id: user.id,
-      folgas_sabado_por_tecnico: regras.folgasSabadoPorTecnico,
-      folgas_domingo_por_tecnico: regras.folgasDomingoPorTecnico,
+      data_inicio_5x2: regras.dataInicio5x2,
       min_trabalhando_fim_semana: regras.minTrabalhandoFimSemana,
+      min_trabalhando_dia_util: regras.minTrabalhandoDiaUtil,
+      min_fds_completo_folga: regras.minFdsCompletoFolga,
       max_dias_consecutivos: regras.maxDiasConsecutivos,
-      folga_apenas_fds: regras.folgaApenasFds
-    }, { onConflict: 'user_id' });
+      turno_fds_a: regras.turnoFdsA,
+      turno_fds_b: regras.turnoFdsB,
+      updated_at: new Date().toISOString(),
+    },
+    { onConflict: "user_id" }
+  );
 
   if (error) throw error;
 }

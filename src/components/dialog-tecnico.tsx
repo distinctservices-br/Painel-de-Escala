@@ -14,16 +14,7 @@ import { Switch } from "@/components/ui/switch";
 import { Tecnico } from "@/lib/types";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
-
-function slugify(s: string) {
-  return s
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-|-$/g, "")
-    || `tec-${Date.now()}`;
-}
+import { HorarioInput } from "@/components/horario-input";
 
 const DIAS_SEMANA = [
   { wd: 0, label: "Segunda" },
@@ -47,7 +38,8 @@ export function DialogTecnico({
   onSave: (t: Tecnico) => void;
 }) {
   const [nome, setNome] = useState("");
-  const [horario, setHorario] = useState("08h00 - 16h20");
+  const [horario, setHorario] = useState("08h00 - 17h24");
+  const [trabalhaFds, setTrabalhaFds] = useState(true);
   const [hubs, setHubs] = useState<string[]>([]);
   const [hubInput, setHubInput] = useState("");
   const [ativo, setAtivo] = useState(true);
@@ -56,7 +48,8 @@ export function DialogTecnico({
   useEffect(() => {
     if (open) {
       setNome(initial?.nome ?? "");
-      setHorario(initial?.horarioPadrao ?? "08h00 - 16h20");
+      setHorario(initial?.horarioPadrao ?? "08h00 - 17h24");
+      setTrabalhaFds(initial?.trabalhaFds ?? true);
       setHubs(initial?.hubs ?? []);
       setAtivo(initial?.ativo ?? true);
       setLojasPorDia(initial?.lojasPorDia ?? {});
@@ -81,9 +74,10 @@ export function DialogTecnico({
   const submit = () => {
     if (!nome.trim()) return;
     const t: Tecnico = {
-      id: initial?.id ?? slugify(nome),
+      id: initial?.id ?? "",
       nome: nome.trim(),
       horarioPadrao: horario.trim(),
+      trabalhaFds,
       hubs,
       ativo,
       lojasPorDia,
@@ -108,20 +102,27 @@ export function DialogTecnico({
                 id="nome"
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
-                placeholder="Ex: Ygor"
+                placeholder="Ex: Ygor" autoFocus
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="horario">Horário padrão</Label>
-              <Input
-                id="horario"
-                value={horario}
-                onChange={(e) => setHorario(e.target.value)}
-                placeholder="08h00 - 16h20"
-              />
+              <Label htmlFor="horario">Horário de segunda a sexta</Label>
+              <HorarioInput id="horario" value={horario} onChange={setHorario} />
+              <p className="text-[11px] text-muted-foreground">
+                No fim de semana vale o turno definido em Regras. Dá para mudar o horário de um dia específico clicando nele na escala.
+              </p>
+            </div>
+            <div className="flex items-start justify-between gap-4 rounded-lg border p-3">
+              <div>
+                <Label htmlFor="fds">Trabalha no fim de semana</Label>
+                <p className="text-[11px] text-muted-foreground">
+                  Desligado: trabalha só de segunda a sexta e folga sábado e domingo.
+                </p>
+              </div>
+              <Switch id="fds" checked={trabalhaFds} onCheckedChange={setTrabalhaFds} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="hubs">Hubs (Lojas que atende)</Label>
+              <Label htmlFor="hubs">Lojas que atende (opcional)</Label>
               <Input
                 id="hubs"
                 value={hubInput}

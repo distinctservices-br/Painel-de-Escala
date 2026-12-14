@@ -41,7 +41,10 @@
     --status-plantao-fg: 30 75% 38%;
     --status-exaustao-bg: 210 100% 96%;
     --status-exaustao-fg: 215 75% 38%;
-    --weekend-bg: 240 5% 97%;
+    --status-turnob-bg: 262 90% 96%;
+    --status-turnob-fg: 262 55% 45%;
+    --status-ok: 152 60% 36%;
+    --weekend-bg: 240 5% 96%;
   }
 
   .dark {
@@ -79,6 +82,9 @@
     --status-plantao-fg: 40 90% 70%;
     --status-exaustao-bg: 215 60% 14%;
     --status-exaustao-fg: 210 90% 78%;
+    --status-turnob-bg: 262 45% 16%;
+    --status-turnob-fg: 262 90% 80%;
+    --status-ok: 152 55% 50%;
     --weekend-bg: 240 6% 9%;
   }
 }
@@ -102,4 +108,7 @@
     border-radius: 9999px;
   }
   .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+  .bg-hachura {
+    background-image: repeating-linear-gradient(135deg, hsl(var(--border)) 0 1px, transparent 1px 7px);
+  }
 }

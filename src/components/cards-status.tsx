@@ -1,162 +1,103 @@
-import { CheckCircle2, AlertTriangle, CalendarDays, Flame } from "lucide-react";
+import { CalendarCheck2, CheckCircle2, AlertTriangle, Flame, Sun } from "lucide-react";
 import { EscalaMensal, RegrasConfig, Tecnico } from "@/lib/types";
-import {
-  diasNoMes,
-  weekdayMon0,
-  validarEscala,
-  maiorSequencia,
-} from "@/lib/validador";
+import { primeiroDia5x2 } from "@/lib/datas";
+import { fdsCompletosDeFolga, maiorSequencia, ValidationIssue } from "@/lib/validador";
+import { cn } from "@/lib/utils";
+import { entradaCurta } from "@/lib/horarios";
+
+function Card({
+  titulo,
+  icone,
+  ok,
+  valor,
+  detalhe,
+}: {
+  titulo: string;
+  icone: React.ReactNode;
+  ok?: boolean;
+  valor: React.ReactNode;
+  detalhe?: React.ReactNode;
+}) {
+  return (
+    <div className="rounded-xl border bg-card p-4">
+      <div className="flex items-center justify-between text-xs text-muted-foreground">
+        <span>{titulo}</span>
+        {ok === undefined ? icone : ok ? <CheckCircle2 className="h-4 w-4 text-status-ok" /> : <AlertTriangle className="h-4 w-4 text-destructive" />}
+      </div>
+      <div className="mt-2 text-lg font-semibold tabular-nums">{valor}</div>
+      {detalhe && <div className="mt-0.5 line-clamp-2 text-xs text-muted-foreground">{detalhe}</div>}
+    </div>
+  );
+}
 
 export function CardsStatus({
   escala,
   tecnicos,
   regras,
+  issues,
 }: {
   escala: EscalaMensal;
   tecnicos: Tecnico[];
   regras: RegrasConfig;
+  issues: ValidationIssue[];
 }) {
   const ativos = tecnicos.filter((t) => t.ativo);
-  const nd = diasNoMes(escala.ano, escala.mes);
-  const sabados: number[] = [];
-  const domingos: number[] = [];
-  for (let d = 1; d <= nd; d++) {
-    const wd = weekdayMon0(escala.ano, escala.mes, d);
-    if (wd === 5) sabados.push(d);
-    if (wd === 6) domingos.push(d);
-  }
-  const fdsDias = [...sabados, ...domingos];
+  const primeiro = primeiroDia5x2(escala.ano, escala.mes, regras.dataInicio5x2) ?? 1;
 
-  const issues = validarEscala(escala, tecnicos, regras);
-  const issuesCobertura = issues.filter((i) => i.tipo === "cobertura");
+  const falhasCobertura = issues.filter((i) => i.tipo === "cobertura-fds" || i.tipo === "turno-fds");
+  const falhas5x2 = issues.filter((i) => i.tipo === "folgas-semana" || i.tipo === "sequencia");
+  const tecs5x2ComErro = new Set(falhas5x2.map((i) => i.tecnicoRelacionado));
 
-  const folgasSabAtribuidas = ativos.reduce(
-    (acc, t) =>
-      acc +
-      sabados.filter(
-        (d) => escala.celulas[`${t.id}:${d}`]?.status === "folga"
-      ).length,
-    0
-  );
-  const folgasSabAlvo = ativos.length * regras.folgasSabadoPorTecnico;
-  const folgasDomAtribuidas = ativos.reduce(
-    (acc, t) =>
-      acc +
-      domingos.filter(
-        (d) => escala.celulas[`${t.id}:${d}`]?.status === "folga"
-      ).length,
-    0
-  );
-  const folgasDomAlvo = ativos.length * regras.folgasDomingoPorTecnico;
+  const comFds = ativos.filter((t) => t.trabalhaFds);
+  const semFdsCompleto = comFds.filter((t) => fdsCompletosDeFolga(escala, t.id, primeiro) < Math.max(1, regras.minFdsCompletoFolga));
 
   let maiorSeq = 0;
-  let donoSeq: string | null = null;
+  let donoSeq = "";
   for (const t of ativos) {
-    const s = maiorSequencia(escala, t.id);
+    const s = maiorSequencia(escala, t.id, primeiro);
     if (s > maiorSeq) {
       maiorSeq = s;
       donoSeq = t.nome;
     }
   }
 
-  const plantoesPorTec = ativos
-    .map((t) => {
-      const n = fdsDias.filter(
-        (d) => {
-          const c = escala.celulas[`${t.id}:${d}`];
-          return c && c.status !== "folga";
-        }
-      ).length;
-      return { nome: t.nome, n };
-    })
-    .filter((x) => x.n > 0);
-  const totalPlantoes = plantoesPorTec.reduce((a, b) => a + b.n, 0);
-
   return (
-    <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
-      {/* Cobertura */}
-      <div className="rounded-xl border bg-card p-4">
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>Cobertura mínima</span>
-          {issuesCobertura.length === 0 ? (
-            <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
-          ) : (
-            <AlertTriangle className="h-3.5 w-3.5 text-destructive" />
-          )}
-        </div>
-        <div className="mt-2 text-base font-medium">
-          {issuesCobertura.length === 0
-            ? "Tudo ok"
-            : `${issuesCobertura.length} ${issuesCobertura.length === 1 ? "dia" : "dias"} em falha`}
-        </div>
-        <div className="mt-3 flex flex-wrap gap-1">
-          {fdsDias.map((d) => {
-            const trab = ativos.filter(
-              (t) => escala.celulas[`${t.id}:${d}`]?.status !== "folga"
-            ).length;
-            const ok = trab >= regras.minTrabalhandoFimSemana;
-            return (
-              <span
-                key={d}
-                title={`Dia ${d}: ${trab} trabalhando`}
-                className={
-                  "h-1.5 w-1.5 rounded-full " +
-                  (ok ? "bg-emerald-500/70" : "bg-destructive")
-                }
-              />
-            );
-          })}
-        </div>
-      </div>
-
-      {/* Folgas */}
-      <div className="rounded-xl border bg-card p-4">
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>Folgas distribuídas</span>
-          <CalendarDays className="h-3.5 w-3.5" />
-        </div>
-        <div className="mt-2 text-base font-medium tabular-nums">
-          {folgasSabAtribuidas} / {folgasSabAlvo}
-          <span className="ml-1 text-xs font-normal text-muted-foreground">
-            sábados
+    <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <Card
+        titulo="Cobertura no fim de semana"
+        icone={<Sun className="h-4 w-4" />}
+        ok={falhasCobertura.length === 0}
+        valor={falhasCobertura.length === 0 ? "Tudo coberto" : `${falhasCobertura.length} ${falhasCobertura.length === 1 ? "dia" : "dias"} com falta`}
+        detalhe={`Mínimo ${regras.minTrabalhandoFimSemana} por dia, entrando às ${entradaCurta(regras.turnoFdsA)} e às ${entradaCurta(regras.turnoFdsB)}`}
+      />
+      <Card
+        titulo="Escala 5x2"
+        icone={<CalendarCheck2 className="h-4 w-4" />}
+        ok={tecs5x2ComErro.size === 0}
+        valor={tecs5x2ComErro.size === 0 ? "Todos certos" : `${tecs5x2ComErro.size} com problema`}
+        detalhe="2 folgas seguidas por semana"
+      />
+      <Card
+        titulo="Fim de semana completo de folga"
+        icone={<CalendarCheck2 className="h-4 w-4" />}
+        valor={
+          <span>
+            {comFds.length - semFdsCompleto.length}
+            <span className="text-sm font-normal text-muted-foreground"> de {comFds.length} técnicos</span>
           </span>
-        </div>
-        <div className="mt-1 text-sm text-muted-foreground tabular-nums">
-          {folgasDomAtribuidas} / {folgasDomAlvo} domingos
-        </div>
-      </div>
-
-      {/* Maior sequência */}
-      <div className="rounded-xl border bg-card p-4">
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>Maior sequência</span>
-          <Flame className="h-3.5 w-3.5" />
-        </div>
-        <div className="mt-2 flex items-baseline gap-1.5">
-          <span className="text-2xl font-medium tabular-nums">{maiorSeq}</span>
-          <span className="text-xs text-muted-foreground">dias</span>
-        </div>
-        <div className="mt-1 truncate text-sm text-muted-foreground">
-          {donoSeq ?? "—"}
-        </div>
-      </div>
-
-      {/* Plantões */}
-      <div className="rounded-xl border bg-card p-4">
-        <div className="flex items-center justify-between text-xs text-muted-foreground">
-          <span>Plantões no mês</span>
-        </div>
-        <div className="mt-2 text-2xl font-medium tabular-nums">
-          {totalPlantoes}
-        </div>
-        <div className="mt-1 line-clamp-2 text-xs text-muted-foreground">
-          {plantoesPorTec.length === 0
-            ? "—"
-            : plantoesPorTec
-                .map((p) => `${p.nome} (${p.n})`)
-                .join(" · ")}
-        </div>
-      </div>
+        }
+        detalhe={semFdsCompleto.length ? `Sem: ${semFdsCompleto.map((t) => t.nome).join(", ")}` : "Todos têm pelo menos um"}
+      />
+      <Card
+        titulo="Maior sequência trabalhando"
+        icone={<Flame className={cn("h-4 w-4", maiorSeq > regras.maxDiasConsecutivos && "text-destructive")} />}
+        valor={
+          <span className={cn(maiorSeq > regras.maxDiasConsecutivos && "text-destructive")}>
+            {maiorSeq} <span className="text-sm font-normal text-muted-foreground">dias</span>
+          </span>
+        }
+        detalhe={donoSeq ? `${donoSeq} · máximo ${regras.maxDiasConsecutivos}` : undefined}
+      />
     </div>
   );
 }

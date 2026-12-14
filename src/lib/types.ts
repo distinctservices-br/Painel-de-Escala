@@ -1,52 +1,73 @@
 export type Tecnico = {
   id: string;
   nome: string;
+  /** Horário de segunda a sexta, ex: "08h00 - 17h24" */
   horarioPadrao: string;
+  /** Se falso, trabalha só de segunda a sexta (folga fixa sábado e domingo) */
+  trabalhaFds: boolean;
   hubs: string[];
   ativo: boolean;
+  ordem?: number;
   lojasPorDia: Record<number, string[]>;
 };
 
+/**
+ * trabalho = dia útil trabalhado
+ * plantao  = fim de semana trabalhado
+ * folga    = folga
+ * exaustao = turno especial de exaustão
+ */
 export type StatusDia = "trabalho" | "folga" | "plantao" | "exaustao";
+
+/** Turno de fim de semana: A = abertura (ex: 8h), B = intermediário (ex: 11h) */
+export type TurnoFds = "A" | "B";
 
 export type CelulaEscala = {
   status: StatusDia;
+  turno?: TurnoFds;
   hub?: string;
-  horario?: string;
   observacao?: string;
   lojasOverride?: string[] | null;
   horarioOverride?: string | null;
   horarioExaustaoOverride?: string | null;
 };
 
+export type MetaEscala = {
+  /** Dias seguidos trabalhados antes da primeira semana gerada */
+  streakEntrada?: Record<string, number>;
+  /** Plano da última semana (que continua no mês seguinte) */
+  ultimaSemana?: { segunda: string; inicioPar: Record<string, number> };
+  seed?: number;
+  versao?: number;
+};
+
 export type EscalaMensal = {
   ano: number;
   mes: number;
   celulas: Record<string, CelulaEscala>;
-  streakEntrada?: Record<string, number>;
+  meta?: MetaEscala;
 };
 
 export type RegrasConfig = {
-  folgasSabadoPorTecnico: number;    
-  folgasDomingoPorTecnico: number;   
-  minTrabalhandoFimSemana: number;   
-  maxDiasConsecutivos: number;       
-  folgaApenasFds: boolean;           
+  /** Data (YYYY-MM-DD) em que começa a escala 5x2 */
+  dataInicio5x2: string;
+  /** Mínimo de técnicos trabalhando em cada dia de fim de semana */
+  minTrabalhandoFimSemana: number;
+  /** Mínimo de técnicos trabalhando em dia útil (0 = sem mínimo) */
+  minTrabalhandoDiaUtil: number;
+  /** Fins de semana completos (sáb + dom) de folga desejados por técnico no mês */
+  minFdsCompletoFolga: number;
+  maxDiasConsecutivos: number;
+  turnoFdsA: string;
+  turnoFdsB: string;
 };
 
 export const REGRAS_PADRAO: RegrasConfig = {
-  folgasSabadoPorTecnico: 2,
-  folgasDomingoPorTecnico: 2,
+  dataInicio5x2: "2026-12-16",
   minTrabalhandoFimSemana: 2,
-  maxDiasConsecutivos: 6,
-  folgaApenasFds: true,
+  minTrabalhandoDiaUtil: 6,
+  minFdsCompletoFolga: 1,
+  maxDiasConsecutivos: 5,
+  turnoFdsA: "08h00 - 17h24",
+  turnoFdsB: "11h00 - 20h24",
 };
-
-export const TECNICOS_INICIAIS: Tecnico[] = [
-  { id: "ygor", nome: "Ygor", horarioPadrao: "08h00 - 16h20", hubs: ["Vila Mariana", "Rebouças", "Patties Pinheiros"], ativo: true, lojasPorDia: {} },
-  { id: "cesar", nome: "Cesar", horarioPadrao: "08h00 - 16h20", hubs: ["Tatuape", "Patties Gru", "Santana", "Patties Brooklin", "Barra funda"], ativo: true, lojasPorDia: {} },
-  { id: "junior", nome: "Júnior", horarioPadrao: "14h00 - 22h20", hubs: ["Vila Mariana", "Sto. André", "Melo Alves", "Bandeirantes", "Rebouças"], ativo: true, lojasPorDia: {} },
-  { id: "jefferson", nome: "Jefferson", horarioPadrao: "08h00 - 16h20", hubs: ["Bandeirantes", "Sto. André", "Kansas", "Campinas", "Brooklin"], ativo: true, lojasPorDia: {} },
-  { id: "willians", nome: "Willians", horarioPadrao: "08h00 - 16h20", hubs: ["Bandeirantes", "Patties Gru", "Tatuape"], ativo: true, lojasPorDia: {} },
-  { id: "francisco", nome: "Francisco", horarioPadrao: "08h00 - 16h20", hubs: ["Melo Alves", "Patties Tambore", "Patties Taboão", "Patties Brooklin"], ativo: true, lojasPorDia: {} },
-];

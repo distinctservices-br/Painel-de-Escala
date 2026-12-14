@@ -1,283 +1,357 @@
-import { Tecnico, EscalaMensal, CelulaEscala, StatusDia, RegrasConfig } from "./types";
+import { CelulaEscala, EscalaMensal, MetaEscala, RegrasConfig, Tecnico, TurnoFds } from "./types";
+import { addDias, diasNoMes, formatarDataCurta, primeiroDia5x2, toIso } from "./datas";
 
-function getWd(ano: number, mes: number, dia: number): number {
-  const js = new Date(ano, mes - 1, dia).getDay();
-  return js === 0 ? 6 : js - 1; // 0=Mon ... 5=Sat, 6=Sun
+/**
+ * Gerador da escala 5x2.
+ *
+ * Regras fixas:
+ * - Cada técnico folga 2 dias SEGUIDOS por semana (segunda a domingo).
+ * - Quem não trabalha no fim de semana folga sempre sábado e domingo.
+ * - Nunca passar do máximo de dias seguidos trabalhados.
+ * - Mínimo de técnicos em cada dia de fim de semana, com pelo menos
+ *   um no turno A (8h) e um no turno B (11h).
+ *
+ * Objetivos (tenta cumprir, mas não trava a geração):
+ * - Cada técnico ter pelo menos N fins de semana completos de folga no mês.
+ * - Mínimo de técnicos em dia útil e folgas bem espalhadas na semana.
+ * - Dividir os fins de semana trabalhados de forma justa.
+ */
+
+type Fixo = "folga" | "trabalho" | null;
+
+export type EntradaGeracao = {
+  ano: number;
+  mes: number;
+  tecnicos: Tecnico[];
+  regras: RegrasConfig;
+  escalaAnterior?: EscalaMensal | null;
+  escalaAtual?: EscalaMensal | null;
+  seed?: number;
+};
+
+export type ResultadoGeracao = {
+  escala: EscalaMensal;
+  /** true se alguma regra obrigatória não pôde ser cumprida */
+  temViolacao: boolean;
+};
+
+function rng(seed: number) {
+  let a = (seed >>> 0) + 0x9e3779b9;
+  return () => {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
-function shuffle<T>(arr: T[], seed: number): T[] {
-  const a = [...arr];
-  let s = Math.abs(seed) + 1;
-  for (let i = a.length - 1; i > 0; i--) {
-    s = (s * 9301 + 49297) % 233280;
-    const j = Math.floor((s / 233280) * (i + 1));
-    [a[i], a[j]] = [a[j], a[i]];
-  }
-  return a;
-}
+const PESO_DURO = 1000;
 
-export function gerarEscala(
-  ano: number,
-  mes: number,
-  tecnicos: Tecnico[],
-  regras: RegrasConfig,
-  escalaMesAnterior?: EscalaMensal | null
-): EscalaMensal {
-  const tecsAtivos = tecnicos.filter(t => t.ativo);
-  if (tecsAtivos.length === 0) throw new Error("Nenhum técnico ativo.");
+export function gerarEscala({
+  ano,
+  mes,
+  tecnicos,
+  regras,
+  escalaAnterior,
+  escalaAtual,
+  seed = 1,
+}: EntradaGeracao): ResultadoGeracao {
+  const tecs = tecnicos.filter((t) => t.ativo);
+  if (tecs.length === 0) throw new Error("Nenhum técnico ativo. Cadastre os técnicos em Configurações.");
 
-  const ndays = new Date(ano, mes, 0).getDate();
-  const dias = Array.from({ length: ndays }, (_, i) => ({
-    dia: i + 1,
-    wd: getWd(ano, mes, i + 1),
-  }));
-
-  const sabados = dias.filter(x => x.wd === 5).map(x => x.dia);
-  const domingos = dias.filter(x => x.wd === 6).map(x => x.dia);
-  const fdsPares = sabados.map((s, i) => ({ sabado: s, domingo: domingos[i] }))
-    .filter(p => p.sabado !== undefined && p.domingo !== undefined);
-  const numFds = fdsPares.length;
-  const fdsCompletos = regras.folgasSabadoPorTecnico; // = 2
-
-  const MIN_PLANTAO_SAB = 2;
-  const MIN_PLANTAO_DOM = 1;
-  const N = tecsAtivos.length;
-
-  // Carry streak from previous month
-  const streakEntrada: Record<string, number> = {};
-  const lastFdsRestado: Record<string, number> = {};
-
-  if (escalaMesAnterior) {
-    const prevNdays = new Date(escalaMesAnterior.ano, escalaMesAnterior.mes, 0).getDate();
-    
-    // Extract streakEntrada
-    for (const tec of tecsAtivos) {
-      let consec = 0;
-      for (let d = prevNdays; d >= 1; d--) {
-        const st = escalaMesAnterior.celulas[`${tec.id}:${d}`]?.status ?? "trabalho";
-        if (st === "folga") break;
-        consec++;
-      }
-      streakEntrada[tec.id] = consec;
-    }
-
-    // Extract or compute lastFdsRestado
-    const savedLastFds = (escalaMesAnterior.celulas as any)["__lastFdsRestado"];
-    if (savedLastFds) {
-      Object.assign(lastFdsRestado, savedLastFds);
-    } else {
-      const prevDias = Array.from({ length: prevNdays }, (_, i) => {
-        const d = i + 1;
-        const js = new Date(escalaMesAnterior.ano, escalaMesAnterior.mes - 1, d).getDay();
-        return { dia: d, wd: js === 0 ? 6 : js - 1 };
-      });
-      const prevSabs = prevDias.filter(x => x.wd === 5).map(x => x.dia);
-      const prevDoms = prevDias.filter(x => x.wd === 6).map(x => x.dia);
-      const prevFdsPares = prevSabs.map((s, i) => ({ sabado: s, domingo: prevDoms[i] }))
-        .filter(p => p.sabado !== undefined && p.domingo !== undefined);
-
-      for (const tec of tecsAtivos) {
-        let lastIdx = -prevFdsPares.length - 1;
-        for (let i = prevFdsPares.length - 1; i >= 0; i--) {
-          const { sabado, domingo } = prevFdsPares[i];
-          const sabStatus = escalaMesAnterior.celulas[`${tec.id}:${sabado}`]?.status;
-          const domStatus = escalaMesAnterior.celulas[`${tec.id}:${domingo}`]?.status;
-          if (sabStatus === "folga" || domStatus === "folga") {
-            lastIdx = i - prevFdsPares.length;
-            break;
-          }
-        }
-        lastFdsRestado[tec.id] = lastIdx;
-      }
-    }
-  } else {
-    for (const tec of tecsAtivos) {
-      streakEntrada[tec.id] = 0;
-      lastFdsRestado[tec.id] = -1;
-    }
+  const primeiro = primeiroDia5x2(ano, mes, regras.dataInicio5x2);
+  if (primeiro === null) {
+    throw new Error(`A escala 5x2 começa em ${formatarDataCurta(regras.dataInicio5x2)}. Escolha um mês a partir dessa data.`);
   }
 
-  // Pre-compute all valid options per technician
-  type Option = {
-    completos: number[];
-    parciais: Record<number, 'sab' | 'dom'>;
-    folgaDias: Set<number>;
-    folgaSabs: Set<number>;
-    folgaDoms: Set<number>;
+  const nd = diasNoMes(ano, mes);
+  const inicioGeracao = new Date(ano, mes - 1, primeiro);
+  const ultimoDia = new Date(ano, mes - 1, nd);
+  const wdInicio = (inicioGeracao.getDay() + 6) % 7;
+  const wdFim = (ultimoDia.getDay() + 6) % 7;
+  const segunda0 = addDias(inicioGeracao, -wdInicio);
+  const domingoFim = addDias(ultimoDia, 6 - wdFim);
+  const totalDias = Math.round((domingoFim.getTime() - segunda0.getTime()) / 86400000) + 1;
+  const numSemanas = totalDias / 7;
+
+  type Dia = { data: Date; iso: string; wd: number; conta: boolean; diaMes: number | null };
+  const dias: Dia[] = Array.from({ length: totalDias }, (_, i) => {
+    const data = addDias(segunda0, i);
+    const noMes = data.getMonth() === mes - 1 && data.getFullYear() === ano;
+    return {
+      data,
+      iso: toIso(data),
+      wd: i % 7,
+      conta: data >= inicioGeracao,
+      diaMes: noMes ? data.getDate() : null,
+    };
+  });
+
+  // Status de um dia já definido antes do início da geração
+  const statusExistente = (tecId: string, data: Date): Fixo => {
+    const noMesAtual = data.getMonth() === mes - 1 && data.getFullYear() === ano;
+    const fonte = noMesAtual
+      ? escalaAtual
+      : escalaAnterior && escalaAnterior.mes === data.getMonth() + 1 && escalaAnterior.ano === data.getFullYear()
+        ? escalaAnterior
+        : null;
+    const c = fonte?.celulas[`${tecId}:${data.getDate()}`];
+    if (!c) return null;
+    return c.status === "folga" ? "folga" : "trabalho";
   };
 
-  function buildOptions(tecId: string, lastFdsRestadoMap: Record<string, number>): Option[] {
-    const options: Option[] = [];
-    const entradaStreak = streakEntrada[tecId] ?? 0;
-    const lastPrev = lastFdsRestadoMap[tecId] ?? -1;
+  // Dias fixos (antes do início): folga ou trabalho
+  const fixo: Fixo[][] = tecs.map((t) =>
+    dias.map((d) => (d.conta ? null : statusExistente(t.id, d.data) ?? "trabalho"))
+  );
 
-    const fdsIndices = Array.from({ length: numFds }, (_, i) => i);
-    const completosCombos = getCombinations(fdsIndices, fdsCompletos);
+  // Dias seguidos trabalhados antes da primeira segunda-feira
+  const streakAntes: number[] = tecs.map((t) => {
+    let n = 0;
+    for (let k = 1; k <= 14; k++) {
+      const s = statusExistente(t.id, addDias(segunda0, -k));
+      if (s !== "trabalho") break;
+      n++;
+    }
+    return n;
+  });
 
-    for (const completos of completosCombos) {
-      const parciaisIdx = fdsIndices.filter(i => !completos.includes(i));
-      const numParciais = parciaisIdx.length;
+  // Continuidade: plano da semana que veio do mês anterior
+  const planoAnterior =
+    escalaAnterior?.meta?.ultimaSemana?.segunda === toIso(segunda0)
+      ? escalaAnterior.meta.ultimaSemana.inicioPar
+      : undefined;
 
-      for (let bits = 0; bits < (1 << numParciais); bits++) {
-        const parciais: Record<number, 'sab' | 'dom'> = {};
-        for (let j = 0; j < numParciais; j++) {
-          parciais[parciaisIdx[j]] = (bits >> j) & 1 ? 'sab' : 'dom';
+  // Opções de início do par de folgas (0 = seg/ter ... 5 = sáb/dom; -1 = sem par)
+  const opcoes: number[][][] = tecs.map((t, ti) =>
+    Array.from({ length: numSemanas }, (_, w) => {
+      const base = w * 7;
+      const valida = (s: number) => {
+        for (let k = 0; k < 7; k++) {
+          const f = fixo[ti][base + k];
+          const noPar = k === s || k === s + 1;
+          if (f === "folga" && !noPar) return false;
+          if (f === "trabalho" && noPar) return false;
         }
+        return true;
+      };
+      let ops = [0, 1, 2, 3, 4, 5].filter(valida);
+      if (!t.trabalhaFds) {
+        const soFds = ops.filter((s) => s === 5);
+        if (soFds.length) ops = soFds;
+      }
+      if (ops.length === 0) {
+        ops = [0, 1, 2, 3, 4, 5].filter((s) => fixo[ti][base + s] === null && fixo[ti][base + s + 1] === null);
+      }
+      if (ops.length === 0) ops = [-1];
+      const pref = w === 0 ? planoAnterior?.[t.id] : undefined;
+      if (pref !== undefined && ops.includes(pref)) ops = [pref];
+      return ops;
+    })
+  );
 
-        const folgaDias = new Set<number>();
-        const folgaSabs = new Set<number>();
-        const folgaDoms = new Set<number>();
+  // Fins de semana do mês que contam para "FDS completo de folga"
+  const fdsDoMes: number[] = [];
+  for (let w = 0; w < numSemanas; w++) {
+    const sab = dias[w * 7 + 5];
+    const dom = dias[w * 7 + 6];
+    if (sab.conta && sab.diaMes !== null && dom.diaMes !== null) fdsDoMes.push(w);
+  }
+  const alvoFdsCompleto = Math.min(regras.minFdsCompletoFolga, fdsDoMes.length);
 
-        for (const i of completos) {
-          folgaDias.add(fdsPares[i].sabado);
-          folgaDias.add(fdsPares[i].domingo);
-          folgaSabs.add(fdsPares[i].sabado);
-          folgaDoms.add(fdsPares[i].domingo);
-        }
-        for (const [iStr, tipo] of Object.entries(parciais)) {
-          const i = Number(iStr);
-          if (tipo === 'sab') {
-            folgaDias.add(fdsPares[i].sabado);
-            folgaSabs.add(fdsPares[i].sabado);
-          } else {
-            folgaDias.add(fdsPares[i].domingo);
-            folgaDoms.add(fdsPares[i].domingo);
-          }
-        }
+  const T = tecs.length;
+  const D = totalDias;
+  const trabalhaFds = tecs.map((t) => t.trabalhaFds);
 
-        // Check streak including carry from previous month
-        let consec = entradaStreak;
-        let maxStreak = consec;
-        for (const { dia } of dias) {
-          if (folgaDias.has(dia)) { consec = 0; }
-          else { consec++; if (consec > maxStreak) maxStreak = consec; }
-        }
+  const folgaDia = (ti: number, i: number, s: number) => {
+    const f = fixo[ti][i];
+    if (f !== null) return f === "folga";
+    const k = i % 7;
+    return s >= 0 && (k === s || k === s + 1);
+  };
 
-        if (maxStreak > regras.maxDiasConsecutivos) continue;
+  // Matriz de folgas reaproveitada a cada avaliação
+  const folga: boolean[][] = Array.from({ length: T }, () => new Array(D).fill(false));
 
-        // Check gap between last rest of prev month and first rest of this month
-        const allRestFdsIndices = [
-          ...completos,
-          ...Object.keys(parciais).map(Number)
-        ];
-        const firstRestThisMonth = Math.min(...allRestFdsIndices);
-        const gapFds = firstRestThisMonth - lastPrev;
+  function custo(sol: number[][]): { total: number; duro: number } {
+    for (let ti = 0; ti < T; ti++) {
+      for (let i = 0; i < D; i++) folga[ti][i] = folgaDia(ti, i, sol[ti][Math.floor(i / 7)]);
+    }
+    let duro = 0;
+    let suave = 0;
 
-        if (gapFds > 2) continue;
-
-        options.push({ completos, parciais, folgaDias, folgaSabs, folgaDoms });
+    // Dias seguidos
+    for (let ti = 0; ti < T; ti++) {
+      let seq = streakAntes[ti];
+      for (let i = 0; i < D; i++) {
+        if (folga[ti][i]) seq = 0;
+        else if (++seq > regras.maxDiasConsecutivos) duro += 1;
       }
     }
-    return options;
-  }
 
-  function getCombinations<T>(arr: T[], k: number): T[][] {
-    if (k === 0) return [[]];
-    if (arr.length < k) return [];
-    const [first, ...rest] = arr;
-    const withFirst = getCombinations(rest, k - 1).map(c => [first, ...c]);
-    const withoutFirst = getCombinations(rest, k);
-    return [...withFirst, ...withoutFirst];
-  }
-
-  function solve(seed: number): { tec: Tecnico; opt: Option }[] | null {
-    const allOptions = tecsAtivos.map(tec => ({
-      tec,
-      opts: shuffle(buildOptions(tec.id, lastFdsRestado), seed + tecsAtivos.indexOf(tec) * 7),
-    }));
-
-    allOptions.sort((a, b) => a.opts.length - b.opts.length);
-
-    const cntSab: Record<number, number> = {};
-    const cntDom: Record<number, number> = {};
-    for (const s of sabados) cntSab[s] = 0;
-    for (const d of domingos) cntDom[d] = 0;
-
-    const assigned: { tec: Tecnico; opt: Option }[] = [];
-
-    function backtrack(idx: number): boolean {
-      if (idx === allOptions.length) {
-        const sabOk = sabados.every(s => N - cntSab[s] >= MIN_PLANTAO_SAB);
-        const domOk = domingos.every(d => N - cntDom[d] >= MIN_PLANTAO_DOM);
-        return sabOk && domOk;
+    // Cobertura por dia
+    for (let i = 0; i < D; i++) {
+      if (!dias[i].conta) continue;
+      const wd = dias[i].wd;
+      let trab = 0;
+      let folgas = 0;
+      for (let ti = 0; ti < T; ti++) {
+        if (folga[ti][i]) folgas++;
+        else if (wd < 5 || trabalhaFds[ti]) trab++;
       }
-
-      const { tec, opts } = allOptions[idx];
-
-      for (const opt of opts) {
-        let feasible = true;
-
-        for (const s of opt.folgaSabs) {
-          if (cntSab[s] + 1 > N - MIN_PLANTAO_SAB) { feasible = false; break; }
-        }
-        if (!feasible) continue;
-
-        for (const d of opt.folgaDoms) {
-          if (cntDom[d] + 1 > N - MIN_PLANTAO_DOM) { feasible = false; break; }
-        }
-        if (!feasible) continue;
-
-        for (const s of opt.folgaSabs) cntSab[s]++;
-        for (const d of opt.folgaDoms) cntDom[d]++;
-        assigned.push({ tec, opt });
-
-        if (backtrack(idx + 1)) return true;
-
-        assigned.pop();
-        for (const s of opt.folgaSabs) cntSab[s]--;
-        for (const d of opt.folgaDoms) cntDom[d]++;
+      if (wd >= 5) {
+        if (trab < regras.minTrabalhandoFimSemana) duro += regras.minTrabalhandoFimSemana - trab;
+      } else {
+        if (trab < regras.minTrabalhandoDiaUtil) suave += 300 * (regras.minTrabalhandoDiaUtil - trab);
+        suave += folgas * folgas * 4; // espalha as folgas nos dias úteis
       }
-
-      return false;
     }
 
-    return backtrack(0) ? assigned : null;
+    // Justiça entre técnicos de fim de semana
+    for (let ti = 0; ti < T; ti++) {
+      if (!trabalhaFds[ti]) continue;
+      let completos = 0;
+      for (const w of fdsDoMes) {
+        if (folga[ti][w * 7 + 5] && folga[ti][w * 7 + 6]) completos++;
+      }
+      if (completos < alvoFdsCompleto) suave += 150 * (alvoFdsCompleto - completos);
+      suave += completos * completos * 6;
+
+      let fdsTrab = 0;
+      for (let i = 0; i < D; i++) if (dias[i].conta && dias[i].diaMes !== null && dias[i].wd >= 5 && !folga[ti][i]) fdsTrab++;
+      suave += fdsTrab * fdsTrab * 30;
+    }
+
+    return { total: duro * PESO_DURO + suave, duro };
   }
 
-  let result: { tec: Tecnico; opt: Option }[] | null = null;
-  for (let seed = 0; seed < 500; seed++) {
-    result = solve(seed);
-    if (result) break;
+  const rand = rng(seed * 7919 + ano * 13 + mes);
+  const pick = <X,>(arr: X[]) => arr[Math.floor(rand() * arr.length)];
+
+  // Posições que podem variar
+  const variaveis: [number, number][] = [];
+  for (let ti = 0; ti < T; ti++) for (let w = 0; w < numSemanas; w++) if (opcoes[ti][w].length > 1) variaveis.push([ti, w]);
+
+  let melhor: number[][] = opcoes.map((ws) => ws.map((o) => o[0]));
+  let melhorCusto = custo(melhor);
+
+  const MIN_REINICIOS = 3;
+  const MAX_REINICIOS = 12;
+  const ITERACOES = 5000 + variaveis.length * 300;
+  for (let r = 0; r < MAX_REINICIOS && variaveis.length > 0; r++) {
+    if (r >= MIN_REINICIOS && melhorCusto.duro === 0) break;
+    const sol = opcoes.map((ws) => ws.map((o) => pick(o)));
+    let atual = custo(sol);
+    for (let it = 0; it < ITERACOES; it++) {
+      const temp = 300 * Math.pow(0.001, it / ITERACOES);
+      const [ti, w] = pick(variaveis);
+      // Às vezes muda duas semanas seguidas do mesmo técnico
+      const w2 = rand() < 0.35 && w + 1 < numSemanas && opcoes[ti][w + 1].length > 1 ? w + 1 : -1;
+      const ant1 = sol[ti][w];
+      const ant2 = w2 >= 0 ? sol[ti][w2] : 0;
+      sol[ti][w] = pick(opcoes[ti][w]);
+      if (w2 >= 0) sol[ti][w2] = pick(opcoes[ti][w2]);
+      if (sol[ti][w] === ant1 && (w2 < 0 || sol[ti][w2] === ant2)) continue;
+      const c = custo(sol);
+      const delta = c.total - atual.total;
+      if (delta <= 0 || rand() < Math.exp(-delta / temp)) {
+        atual = c;
+        if (c.total < melhorCusto.total) {
+          melhorCusto = c;
+          melhor = sol.map((x) => [...x]);
+        }
+      } else {
+        sol[ti][w] = ant1;
+        if (w2 >= 0) sol[ti][w2] = ant2;
+      }
+    }
   }
 
-  if (!result) {
-    throw new Error(
-      `Não foi possível gerar uma escala válida para ${ano}/${mes}. ` +
-      `Com ${N} técnicos, ${fdsCompletos} fins de semana completos de folga cada, ` +
-      `mínimo ${MIN_PLANTAO_SAB} no sábado e ${MIN_PLANTAO_DOM} no domingo — ` +
-      `as restrições não podem ser satisfeitas simultaneamente.`
-    );
-  }
-
+  // Monta as células
+  custo(melhor); // preenche a matriz "folga" com a melhor solução
   const celulas: Record<string, CelulaEscala> = {};
-  const savedStreak = { ...streakEntrada };
-  const lastFdsRestadoFinal: Record<string, number> = {};
 
-  for (const { tec, opt } of result) {
-    let workIndex = 0;
-    for (const { dia, wd } of dias) {
-      const isFolga = opt.folgaDias.has(dia);
-      const isWeekend = wd >= 5;
-      let status: StatusDia;
-      if (isFolga) status = "folga";
-      else if (isWeekend) status = "plantao";
-      else status = "trabalho";
-      const hub = isFolga ? undefined : tec.hubs[workIndex % tec.hubs.length];
-      if (!isFolga) workIndex++;
-      celulas[`${tec.id}:${dia}`] = { status, hub };
+  // Mantém o que já existia antes do início da escala 5x2 no mês
+  if (escalaAtual) {
+    for (const [k, c] of Object.entries(escalaAtual.celulas)) {
+      const dia = Number(k.split(":")[1]);
+      if (dia < primeiro) celulas[k] = c;
     }
-
-    // Calculate last rest weekend of THIS month for the next month's carry-over
-    const allRestFdsIndices = [
-      ...opt.completos,
-      ...Object.keys(opt.parciais).map(Number)
-    ];
-    const lastRestThisMonth = Math.max(...allRestFdsIndices);
-    lastFdsRestadoFinal[tec.id] = lastRestThisMonth - numFds;
   }
 
-  celulas["__streakEntrada"] = savedStreak as any;
-  celulas["__lastFdsRestado"] = lastFdsRestadoFinal as any;
-  
-  return { ano, mes, celulas, streakEntrada: savedStreak };
+  const contB: Record<string, number> = {};
+  tecs.forEach((t) => (contB[t.id] = 0));
+
+  for (let i = 0; i < D; i++) {
+    const d = dias[i];
+    if (!d.conta || d.diaMes === null) continue;
+    const trabalhandoFds: Tecnico[] = [];
+    tecs.forEach((t, ti) => {
+      const key = `${t.id}:${d.diaMes}`;
+      const anterior = escalaAtual?.celulas[key];
+      const ehFolga = folga[ti][i];
+      const cel: CelulaEscala = { status: ehFolga ? "folga" : d.wd >= 5 ? "plantao" : "trabalho" };
+      if (anterior?.lojasOverride) cel.lojasOverride = anterior.lojasOverride;
+      if (anterior?.observacao) cel.observacao = anterior.observacao;
+      celulas[key] = cel;
+      if (!ehFolga && d.wd >= 5) trabalhandoFds.push(t);
+    });
+
+    // Turnos do fim de semana: metade (arredondada para baixo) no turno B.
+    // No domingo, quem trabalhou no sábado tenta manter o mesmo turno.
+    if (trabalhandoFds.length > 0) {
+      const ontem = d.wd === 6 && d.diaMes > 1 ? d.diaMes - 1 : null;
+      const turnoOntem = (t: Tecnico) => (ontem ? celulas[`${t.id}:${ontem}`]?.turno : undefined);
+      const nB = Math.floor(trabalhandoFds.length / 2);
+      const ordem = trabalhandoFds
+        .map((t) => {
+          const prev = turnoOntem(t);
+          // menor = mais indicado para o turno B
+          const pref = prev === "B" ? -100 : prev === "A" ? 100 : 0;
+          return { t, k: pref + contB[t.id] + rand() * 0.5 };
+        })
+        .sort((a, b) => a.k - b.k)
+        .map((x) => x.t);
+      ordem.forEach((t, idx) => {
+        const turno: TurnoFds = idx < nB ? "B" : "A";
+        celulas[`${t.id}:${d.diaMes}`].turno = turno;
+        if (turno === "B") contB[t.id]++;
+      });
+    }
+  }
+
+  // Dias seguidos antes do primeiro dia gerado (usado pelo validador)
+  const streakEntrada: Record<string, number> = {};
+  const idxInicio = dias.findIndex((d) => d.conta);
+  tecs.forEach((t, ti) => {
+    let seq = streakAntes[ti];
+    for (let i = 0; i < idxInicio; i++) seq = folga[ti][i] ? 0 : seq + 1;
+    streakEntrada[t.id] = seq;
+  });
+
+  // Plano da última semana se ela continua no próximo mês
+  let ultimaSemana: MetaEscala["ultimaSemana"];
+  if (wdFim !== 6) {
+    const w = numSemanas - 1;
+    const inicioPar: Record<string, number> = {};
+    tecs.forEach((t, ti) => (inicioPar[t.id] = melhor[ti][w]));
+    ultimaSemana = { segunda: toIso(addDias(segunda0, w * 7)), inicioPar };
+  }
+
+  return {
+    escala: {
+      ano,
+      mes,
+      celulas,
+      meta: { streakEntrada, ultimaSemana, seed, versao: 2 },
+    },
+    temViolacao: melhorCusto.duro > 0,
+  };
 }
+
+/** Usado pela tela para saber a partir de que dia o mês segue a 5x2 */
+export function inicioNoMes(ano: number, mes: number, regras: RegrasConfig) {
+  return primeiroDia5x2(ano, mes, regras.dataInicio5x2);
+}
+

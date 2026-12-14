@@ -1,6 +1,8 @@
 import { useMemo } from "react";
-import { EscalaMensal, Tecnico, CelulaEscala } from "@/lib/types";
-import { diasNoMes, nomeDia, weekdayMon0, ValidationIssue } from "@/lib/validador";
+import { CelulaEscala, EscalaMensal, RegrasConfig, Tecnico } from "@/lib/types";
+import { diasNoMes, nomeDia, weekdayMon0, primeiroDia5x2 } from "@/lib/datas";
+import { ValidationIssue, resumoDias } from "@/lib/validador";
+import { entradaCurta } from "@/lib/horarios";
 import { cn } from "@/lib/utils";
 import { EscalaCelula } from "./escala-celula";
 
@@ -9,125 +11,172 @@ export function EscalaTabela({
   mes,
   tecnicos,
   escala,
+  regras,
   issues,
   onSelecionarTecnico,
   onCelulaChange,
-  onLojasChange,
-  onHorarioChange,
-  onHorarioExaustaoChange,
 }: {
   ano: number;
   mes: number;
   tecnicos: Tecnico[];
   escala: EscalaMensal;
+  regras: RegrasConfig;
   issues: ValidationIssue[];
   onSelecionarTecnico: (id: string) => void;
   onCelulaChange: (tecId: string, dia: number, patch: Partial<CelulaEscala>) => void;
-  onLojasChange: (tecId: string, dia: number, novasLojas: string[]) => void;
-  onHorarioChange: (tecId: string, dia: number, novoHorario: string | null) => void;
-  onHorarioExaustaoChange: (tecId: string, dia: number, novoHorario: string | null) => void;
 }) {
-  const ativos = tecnicos.filter((t) => t.ativo);
+  const ativos = useMemo(() => tecnicos.filter((t) => t.ativo), [tecnicos]);
   const nd = diasNoMes(ano, mes);
+  const primeiro = primeiroDia5x2(ano, mes, regras.dataInicio5x2) ?? nd + 1;
+  const hoje = new Date();
+  const diaHoje = hoje.getFullYear() === ano && hoje.getMonth() + 1 === mes ? hoje.getDate() : -1;
+
+  // Dias antes do início da 5x2 sem nada preenchido ficam escondidos
   const dias = useMemo(
     () =>
-      Array.from({ length: nd }, (_, i) => {
-        const d = i + 1;
-        return { dia: d, wd: weekdayMon0(ano, mes, d) };
-      }),
-    [ano, mes, nd]
+      Array.from({ length: nd }, (_, i) => ({ dia: i + 1, wd: weekdayMon0(ano, mes, i + 1) })).filter(
+        ({ dia }) => dia >= primeiro || ativos.some((t) => escala.celulas[`${t.id}:${dia}`])
+      ),
+    [ano, mes, nd, primeiro, ativos, escala]
   );
 
-  const problemaSet = useMemo(() => {
-    const s = new Set<string>();
+  const resumo = useMemo(() => {
+    const visiveis = new Set(dias.map((d) => d.dia));
+    return resumoDias(escala, tecnicos).filter((r) => visiveis.has(r.dia));
+  }, [escala, tecnicos, dias]);
+
+  const { celulasProblema, diasProblema, tecsProblema } = useMemo(() => {
+    const celulasProblema = new Set<string>();
+    const diasProblema = new Set<number>();
+    const tecsProblema = new Set<string>();
     for (const i of issues) {
-      if ((i.tipo === "cobertura" || i.tipo === "folga-dia-util") && i.diaRelacionado) {
-        if (i.tipo === "cobertura") {
-          for (const t of ativos) s.add(`${t.id}:${i.diaRelacionado}`);
-        } else if (i.tecnicoRelacionado) {
-          s.add(`${i.tecnicoRelacionado}:${i.diaRelacionado}`);
+      if (i.severidade !== "erro") continue;
+      if ((i.tipo === "cobertura-fds" || i.tipo === "turno-fds") && i.diaRelacionado) diasProblema.add(i.diaRelacionado);
+      if (i.tecnicoRelacionado) tecsProblema.add(i.tecnicoRelacionado);
+      if (i.tipo === "folgas-semana" && i.tecnicoRelacionado && i.diaRelacionado) {
+        for (let d = i.diaRelacionado; d < i.diaRelacionado + 7 && d <= nd; d++) {
+          celulasProblema.add(`${i.tecnicoRelacionado}:${d}`);
         }
       }
-      if (i.tipo === "sequencia" && i.tecnicoRelacionado) {
-        s.add(`${i.tecnicoRelacionado}:seq`);
-      }
     }
-    return s;
-  }, [issues, ativos]);
+    return { celulasProblema, diasProblema, tecsProblema };
+  }, [issues, nd]);
 
   return (
-    <div className="rounded-xl border bg-card overflow-hidden">
+    <div className="overflow-hidden rounded-xl border bg-card">
       <div className="overflow-x-auto scrollbar-thin">
         <div className="inline-block min-w-full align-top">
-          {/* Header */}
-          <div className="flex sticky top-0 z-20 bg-card border-b border-border h-12">
-            <div className="sticky left-0 z-30 w-[140px] shrink-0 border-r border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground flex items-center">
+          {/* Cabeçalho */}
+          <div className="flex border-b border-border">
+            <div className="sticky left-0 z-20 flex w-[150px] shrink-0 items-end border-r border-border bg-card px-3 pb-2 text-xs font-medium text-muted-foreground">
               Técnico
             </div>
-            {dias.map(({ dia, wd }) => {
-              const isWeekend = wd >= 5;
-              return (
-                <div
-                  key={dia}
+            {dias.map(({ dia, wd }) => (
+              <div
+                key={dia}
+                className={cn(
+                  "flex h-12 w-[52px] shrink-0 flex-col items-center justify-center border-r border-border",
+                  wd >= 5 ? "bg-weekend" : "",
+                  wd === 0 && "border-l-2 border-l-border",
+                  diasProblema.has(dia) && "bg-destructive/10"
+                )}
+              >
+                <span className={cn("text-[10px] uppercase tracking-wide", wd >= 5 ? "font-semibold text-foreground/80" : "text-muted-foreground")}>
+                  {nomeDia(wd)}
+                </span>
+                <span
                   className={cn(
-                    "w-[64px] shrink-0 border-r border-border last:border-r-0 flex flex-col items-center justify-center uppercase tracking-wide",
-                    isWeekend ? "bg-weekend text-foreground/70" : "text-muted-foreground"
+                    "mt-0.5 flex h-6 w-6 items-center justify-center rounded-full text-sm font-medium tabular-nums",
+                    dia === diaHoje && "bg-primary text-primary-foreground"
                   )}
                 >
-                  <span className="text-xs">{nomeDia(wd)}</span>
-                  <span className="text-sm font-medium tabular-nums text-foreground">
-                    {dia}
-                  </span>
-                </div>
-              );
-            })}
+                  {dia}
+                </span>
+              </div>
+            ))}
           </div>
 
-          {/* Rows */}
-          {ativos.map((tec) => {
-            const seqProblema = problemaSet.has(`${tec.id}:seq`);
-            return (
-              <div key={tec.id} className="flex group">
-                <button
-                  type="button"
-                  onClick={() => onSelecionarTecnico(tec.id)}
-                  className={cn(
-                    "sticky left-0 z-10 w-[140px] shrink-0 border-r border-b border-border bg-card px-3 py-2 text-left hover:bg-secondary transition-colors",
-                    seqProblema && "text-destructive"
-                  )}
-                  aria-label={`Abrir detalhes de ${tec.nome}`}
-                >
-                  <div className="truncate text-sm font-medium">{tec.nome}</div>
-                  <div className="truncate text-xs font-normal text-muted-foreground">
-                    {tec.horarioPadrao}
-                  </div>
-                </button>
-                {dias.map(({ dia, wd }) => {
-                  const key = `${tec.id}:${dia}`;
-                  const celula =
-                    escala.celulas[key] ?? ({ status: "trabalho" } as CelulaEscala);
-                  const isWeekend = wd >= 5;
-                  const isProblema = problemaSet.has(key);
-                  return (
+          {/* Linhas */}
+          {ativos.map((tec) => (
+            <div key={tec.id} className="flex">
+              <button
+                type="button"
+                onClick={() => onSelecionarTecnico(tec.id)}
+                className="sticky left-0 z-10 w-[150px] shrink-0 border-b border-r border-border bg-card px-3 py-2 text-left transition-colors hover:bg-secondary"
+                aria-label={`Ver resumo de ${tec.nome}`}
+              >
+                <div className={cn("flex items-center gap-1.5 truncate text-sm font-medium", tecsProblema.has(tec.id) && "text-destructive")}>
+                  {tec.nome}
+                  {tecsProblema.has(tec.id) && <span className="h-1.5 w-1.5 rounded-full bg-destructive" />}
+                </div>
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {tec.horarioPadrao.replace(" - ", " às ")}
+                </div>
+                {!tec.trabalhaFds && <div className="text-[10px] font-medium text-muted-foreground">Só seg a sex</div>}
+              </button>
+              {dias.map(({ dia, wd }) => {
+                const key = `${tec.id}:${dia}`;
+                return (
+                  <div key={dia} className={cn(wd === 0 && "border-l-2 border-l-border")}>
                     <EscalaCelula
-                      key={dia}
                       tecnico={tec}
                       dia={dia}
                       ano={ano}
                       mes={mes}
-                      isWeekend={isWeekend}
-                      celula={celula}
-                      isProblema={isProblema}
-                      onChange={(patch) => onCelulaChange(tec.id, dia, patch)}
-                      onLojasChange={(novasLojas) => onLojasChange(tec.id, dia, novasLojas)}
-                      onHorarioChange={(novoHorario) => onHorarioChange(tec.id, dia, novoHorario)}
-                      onHorarioExaustaoChange={(novoHorario) => onHorarioExaustaoChange(tec.id, dia, novoHorario)}
+                      wd={wd}
+                      celula={escala.celulas[key]}
+                      regras={regras}
+                      antesDoInicio={dia < primeiro}
+                      isProblema={celulasProblema.has(key)}
+                      onChange={onCelulaChange}
                     />
-                  );
-                })}
+                  </div>
+                );
+              })}
+            </div>
+          ))}
+
+          {/* Cobertura */}
+          <div className="flex bg-secondary/40">
+            <div className="sticky left-0 z-10 w-[150px] shrink-0 border-r border-border bg-secondary px-3 py-2">
+              <div className="text-xs font-medium">Trabalhando</div>
+              <div className="text-[10px] text-muted-foreground">
+                FDS: {entradaCurta(regras.turnoFdsA)} / {entradaCurta(regras.turnoFdsB)}
               </div>
-            );
-          })}
+            </div>
+            {resumo.map((r) => {
+              const antes = r.dia < primeiro;
+              const fds = r.wd >= 5;
+              const falhaFds =
+                fds && !antes && (r.trabalhando < regras.minTrabalhandoFimSemana || (regras.minTrabalhandoFimSemana >= 2 && (r.turnoA === 0 || r.turnoB === 0)));
+              const falhaUtil = !fds && !antes && regras.minTrabalhandoDiaUtil > 0 && r.trabalhando < regras.minTrabalhandoDiaUtil;
+              return (
+                <div
+                  key={r.dia}
+                  className={cn(
+                    "flex h-12 w-[52px] shrink-0 flex-col items-center justify-center border-r border-border tabular-nums",
+                    r.wd === 0 && "border-l-2 border-l-border",
+                    falhaFds && "bg-destructive/15 text-destructive",
+                    falhaUtil && "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  )}
+                  title={fds ? `${r.turnoA} entrando ${entradaCurta(regras.turnoFdsA)} · ${r.turnoB} entrando ${entradaCurta(regras.turnoFdsB)}` : `${r.trabalhando} trabalhando`}
+                >
+                  {antes && r.trabalhando === 0 ? (
+                    <span className="text-xs text-muted-foreground/60">—</span>
+                  ) : (
+                    <>
+                      <span className="text-sm font-semibold">{r.trabalhando}</span>
+                      {fds && (
+                        <span className="text-[10px] leading-none text-muted-foreground">
+                          {r.turnoA}·{r.turnoB}
+                        </span>
+                      )}
+                    </>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
     </div>
