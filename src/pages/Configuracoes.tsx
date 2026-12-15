@@ -220,7 +220,7 @@ const Configuracoes = () => {
               </div>
             </Secao>
 
-            <Secao titulo="Folgas" texto="Todos são 5x2: trabalham 5 dias e folgam 2 seguidos. No mês, cada um mantém os mesmos dias de folga, e no mês seguinte os dias mudam.">
+            <Secao titulo="Folgas" texto="Todos são 5x2: trabalham 5 dias e folgam 2 seguidos. O ciclo de cada técnico continua de um mês para o outro, sem quebrar na virada.">
               <div className="space-y-4">
                 <Numero
                   label="Máximo de dias seguidos trabalhando"

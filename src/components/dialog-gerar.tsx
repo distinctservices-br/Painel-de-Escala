@@ -47,7 +47,7 @@ export function DialogGerar({
                   {entradaCurta(regras.turnoFdsB)}
                 </li>
                 <li>Máximo de {regras.maxDiasConsecutivos} dias seguidos trabalhando</li>
-                <li>Os dias de folga mudam em relação ao mês anterior</li>
+                <li>Continua o ciclo de cada técnico a partir do mês anterior</li>
               </ul>
               {primeiro !== null && primeiro > 1 && (
                 <p>Os dias 1 a {primeiro - 1} ficam como estão. A escala nova começa no dia {primeiro}.</p>

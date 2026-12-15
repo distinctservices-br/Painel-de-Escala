@@ -54,6 +54,17 @@ describe("gerador 5x2", () => {
       }
       for (const t of tecnicos) expect(maiorSequencia(escala, t.id)).toBeLessThanOrEqual(5);
       if (mes === 12) expect(escala.celulas["ygor:15"]).toBeUndefined();
+      // continuidade: blocos de folga não quebram na virada do mês
+      if (anterior) {
+        const ndAnt = diasNoMes(anterior.ano, anterior.mes);
+        for (const t of tecnicos) {
+          const ult = anterior.celulas[`${t.id}:${ndAnt}`]?.status === "folga";
+          const penult = anterior.celulas[`${t.id}:${ndAnt - 1}`]?.status === "folga";
+          const dia1 = escala.celulas[`${t.id}:1`]?.status === "folga";
+          if (ult && !penult) expect(dia1, `${t.nome} dia 1`).toBe(true);
+          if (ult && penult) expect(dia1, `${t.nome} dia 1`).toBe(false);
+        }
+      }
       anterior = escala;
     }
   });

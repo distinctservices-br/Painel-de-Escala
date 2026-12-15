@@ -10,3 +10,6 @@
 -- Para dar acesso a um novo usuário (rodar no SQL Editor do Supabase):
 --   insert into public.usuarios_permitidos (user_id, email)
 --   select id, email from auth.users where email = 'novo@email.com';
+--
+-- Ajuste (seguranca_limite_admin): o limite de escritas vale só para usuários
+-- do app (anon/authenticated); manutenção pelo painel do Supabase não entra.

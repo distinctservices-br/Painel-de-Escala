@@ -8,13 +8,17 @@ import { addDias, diasNoMes, formatarDataCurta, primeiroDia5x2 } from "./datas";
  * sua folga de 2 dias (0 = seg+ter ... 5 = sáb+dom, 6 = dom+seg).
  * Assim ele trabalha 5 dias e folga 2, sempre nos mesmos dias do mês.
  *
- * O gerador escolhe as fases para:
- * - garantir o mínimo no fim de semana (com turno A e B);
- * - espalhar as folgas pela semana, sem esvaziar nenhum dia;
- * - mudar os dias de folga de cada um em relação ao mês anterior.
+ * Se o mês anterior existe, cada técnico continua o mesmo ciclo
+ * (a escala não quebra na virada do mês). Ajustes e trocas manuais
+ * feitos no mês anterior são respeitados.
  *
- * Na virada (início da escala ou de um mês) pode ser preciso um dia
- * de folga de ajuste para ninguém passar do máximo de dias seguidos.
+ * Para quem não tem mês anterior (início da escala ou técnico novo),
+ * o gerador escolhe as fases para:
+ * - garantir o mínimo no fim de semana (com turno A e B);
+ * - espalhar as folgas pela semana, sem esvaziar nenhum dia.
+ *
+ * No início da escala pode ser preciso um dia de folga de ajuste
+ * para ninguém passar do máximo de dias seguidos.
  */
 
 type Status = "W" | "F" | "U"; // trabalho, folga, desconhecido
@@ -106,7 +110,28 @@ export function gerarEscala({
     folgaAntes.push(f);
   });
 
-  const faseAnterior = escalaAnterior?.meta?.fase;
+  // Continuidade: se o mês anterior existe, cada técnico segue o mesmo ciclo
+  // (5 dias de trabalho e 2 de folga), sem quebrar na virada do mês.
+  const faseContinua = (tecId: string): number | null => {
+    if (!escalaAnterior) return null;
+    const ndAnt = diasNoMes(escalaAnterior.ano, escalaAnterior.mes);
+    const folgaAnt = (d: number) => escalaAnterior.celulas[`${tecId}:${d}`]?.status === "folga";
+    const wdAnt = (d: number) => (new Date(escalaAnterior.ano, escalaAnterior.mes - 1, d).getDay() + 6) % 7;
+    let d = ndAnt;
+    while (d >= 1) {
+      if (!folgaAnt(d)) { d--; continue; }
+      let ini = d;
+      while (ini - 1 >= 1 && folgaAnt(ini - 1)) ini--;
+      const n = d - ini + 1;
+      // par completo: a fase é o primeiro dia do par
+      if (n >= 2) return wdAnt(d - 1);
+      // 1 folga no último dia do mês: o par continua no dia 1
+      if (d === ndAnt) return wdAnt(d);
+      d = ini - 1; // folga isolada (ajuste): procura antes
+    }
+    const meta = escalaAnterior.meta?.fase?.[tecId];
+    return meta ?? null;
+  };
 
   // Simula o mês de um técnico com uma fase
   type Sim = { folga: boolean[]; ajuste: boolean[]; extras: number; longas: number };
@@ -139,7 +164,11 @@ export function gerarEscala({
   };
 
   // Pré-calcula todas as simulações
-  const opcoes: number[][] = tecs.map((t) => (t.trabalhaFds ? FASES : [5]));
+  const opcoes: number[][] = tecs.map((t) => {
+    if (!t.trabalhaFds) return [5];
+    const f = faseContinua(t.id);
+    return f === null ? FASES : [f];
+  });
   const sims: Sim[][] = tecs.map((_, ti) => FASES.map((f) => simular(ti, f)));
 
   const T = tecs.length;
@@ -166,7 +195,6 @@ export function gerarEscala({
     for (let ti = 0; ti < T; ti++) {
       const s = sims[ti][fases[ti]];
       suave += s.extras * 25 + s.longas * 30;
-      if (podeFds[ti] && faseAnterior?.[tecs[ti].id] === fases[ti]) suave += 40; // muda de um mês para outro
     }
     return { total: duro * 1000 + suave, duro };
   }
