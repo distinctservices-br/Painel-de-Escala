@@ -75,7 +75,7 @@ function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoI
           type="button"
           aria-label={`${tecnico.nome}, dia ${dia}`}
           className={cn(
-            "relative flex h-[60px] w-[64px] shrink-0 flex-col items-center justify-center gap-0.5 border-b border-r border-border outline-none transition-colors",
+            "relative flex h-[60px] min-w-[42px] flex-1 basis-0 flex-col overflow-hidden items-center justify-center gap-0.5 border-b border-r border-border outline-none transition-colors",
             inicioSemana && "shadow-[inset_2px_0_0_hsl(var(--border))]",
             "after:pointer-events-none after:absolute after:inset-0 group-hover:after:bg-foreground/[0.04]",
             "hover:brightness-95 dark:hover:brightness-125 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
@@ -87,7 +87,7 @@ function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoI
         >
           {conteudo}
           {lojas.length > 0 && (
-            <span className="max-w-[58px] truncate text-[10px] leading-none text-muted-foreground" title={lojas.join(", ")}>
+            <span className="max-w-full truncate px-0.5 text-[10px] leading-none text-muted-foreground" title={lojas.join(", ")}>
               {lojas[0]}
               {lojas.length > 1 && ` +${lojas.length - 1}`}
             </span>

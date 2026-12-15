@@ -20,7 +20,7 @@
     --secondary-foreground: 240 6% 10%;
 
     --muted: 240 5% 96%;
-    --muted-foreground: 240 4% 46%;
+    --muted-foreground: 240 5% 34%;
 
     --accent: 240 5% 96%;
     --accent-foreground: 240 6% 10%;
@@ -28,25 +28,25 @@
     --destructive: 0 72% 51%;
     --destructive-foreground: 0 0% 98%;
 
-    --border: 240 6% 90%;
+    --border: 240 6% 80%;
     --input: 240 6% 90%;
     --ring: 240 6% 10%;
 
     --radius: 0.75rem;
 
     /* Status tokens — escala */
-    --status-folga-bg: 350 100% 97%;
-    --status-folga-fg: 350 70% 38%;
-    --status-plantao-bg: 45 100% 95%;
-    --status-plantao-fg: 30 75% 38%;
-    --status-exaustao-bg: 210 100% 96%;
-    --status-exaustao-fg: 215 75% 38%;
-    --status-turnob-bg: 262 90% 96%;
-    --status-turnob-fg: 262 55% 45%;
-    --status-ok: 152 60% 36%;
-    --weekend-bg: 240 5% 96%;
-    --grid-header: 240 6% 92%;
-    --grid-header-hover: 240 6% 87%;
+    --status-folga-bg: 0 90% 90%;
+    --status-folga-fg: 0 75% 30%;
+    --status-plantao-bg: 43 96% 80%;
+    --status-plantao-fg: 25 85% 24%;
+    --status-exaustao-bg: 212 95% 86%;
+    --status-exaustao-fg: 220 80% 28%;
+    --status-turnob-bg: 262 85% 87%;
+    --status-turnob-fg: 262 65% 30%;
+    --status-ok: 152 70% 28%;
+    --weekend-bg: 240 6% 94%;
+    --grid-header: 240 6% 88%;
+    --grid-header-hover: 240 6% 82%;
   }
 
   .dark {

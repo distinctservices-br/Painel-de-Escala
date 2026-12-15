@@ -46,7 +46,7 @@ export function EscalaTabela({
     const el = rolagem.current;
     if (!el) return;
     const idx = dias.findIndex((d) => d.dia === diaHoje);
-    el.scrollLeft = idx > 2 ? (idx - 2) * 64 : 0;
+    el.scrollLeft = idx > 2 ? (idx - 2) * 42 : 0;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ano, mes]);
 
@@ -75,17 +75,17 @@ export function EscalaTabela({
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
       <div ref={rolagem} className="overflow-x-auto scroll-smooth scrollbar-thin">
-        <div className="inline-block min-w-full align-top">
+        <div className="w-full" style={{ minWidth: 160 + dias.length * 42 }}>
           {/* Cabeçalho */}
           <div className="flex border-b-2 border-border bg-status-grade">
-            <div className="sticky left-0 z-20 flex h-14 w-[180px] shrink-0 items-end border-r-2 border-border bg-status-grade px-4 pb-2 text-xs font-semibold text-muted-foreground">
+            <div className="sticky left-0 z-20 flex h-14 w-[160px] shrink-0 items-end border-r-2 border-border bg-status-grade px-4 pb-2 text-xs font-semibold text-muted-foreground">
               Técnico
             </div>
             {dias.map(({ dia, wd }) => (
               <div
                 key={dia}
                 className={cn(
-                  "flex h-14 w-[64px] shrink-0 flex-col items-center justify-center border-r border-border",
+                  "flex h-14 min-w-[42px] flex-1 basis-0 flex-col items-center justify-center border-r border-border",
                   wd === 0 && "shadow-[inset_2px_0_0_hsl(var(--border))]",
                   diasProblema.has(dia) && "bg-destructive/15"
                 )}
@@ -111,17 +111,17 @@ export function EscalaTabela({
               <button
                 type="button"
                 onClick={() => onSelecionarTecnico(tec.id)}
-                className="sticky left-0 z-10 flex h-[60px] w-[180px] shrink-0 flex-col justify-center border-b border-r-2 border-border bg-status-grade px-4 text-left transition-colors group-hover:bg-status-grade-hover"
+                className="sticky left-0 z-10 flex h-[60px] w-[160px] shrink-0 flex-col justify-center border-b border-r-2 border-border bg-status-grade px-4 text-left transition-colors group-hover:bg-status-grade-hover"
                 aria-label={`Ver resumo de ${tec.nome}`}
               >
                 <div className={cn("flex items-center gap-1.5 text-sm font-medium", tecsProblema.has(tec.id) && "text-destructive")}>
                   <span className="truncate">{tec.nome}</span>
                   {tecsProblema.has(tec.id) && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />}
-                  {!tec.trabalhaFds && (
-                    <span className="shrink-0 rounded bg-background px-1.5 py-px text-[10px] font-normal text-muted-foreground">seg a sex</span>
-                  )}
                 </div>
-                <div className="truncate text-[11px] text-muted-foreground">{tec.horarioPadrao.replace(" - ", " às ")}</div>
+                <div className="truncate text-[11px] text-muted-foreground">
+                  {tec.horarioPadrao.replace(" - ", " às ")}
+                  {!tec.trabalhaFds && " · seg a sex"}
+                </div>
               </button>
               {dias.map(({ dia, wd }) => {
                 const key = `${tec.id}:${dia}`;
@@ -147,7 +147,7 @@ export function EscalaTabela({
 
           {/* Cobertura */}
           <div className="flex border-t-2 border-border bg-status-grade">
-            <div className="sticky left-0 z-10 flex h-14 w-[180px] shrink-0 flex-col justify-center border-r-2 border-border bg-status-grade px-4">
+            <div className="sticky left-0 z-10 flex h-14 w-[160px] shrink-0 flex-col justify-center border-r-2 border-border bg-status-grade px-4">
               <div className="text-xs font-medium">Trabalhando</div>
               <div className="text-[10px] text-muted-foreground">
                 FDS: {entradaCurta(regras.turnoFdsA)} / {entradaCurta(regras.turnoFdsB)}
@@ -164,7 +164,7 @@ export function EscalaTabela({
                 <div
                   key={r.dia}
                   className={cn(
-                    "flex h-14 w-[64px] shrink-0 flex-col items-center justify-center border-r border-border tabular-nums",
+                    "flex h-14 min-w-[42px] flex-1 basis-0 flex-col items-center justify-center border-r border-border tabular-nums",
                     r.wd === 0 && "shadow-[inset_2px_0_0_hsl(var(--border))]",
                     falhaFds && "bg-destructive/15 text-destructive",
                     falhaUtil && "bg-amber-500/15 text-amber-700 dark:text-amber-300"
