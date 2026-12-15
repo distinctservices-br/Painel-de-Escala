@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { HorarioInput } from "@/components/horario-input";
+import { SeletorLojas } from "@/components/seletor-lojas";
+import { useLojas } from "@/hooks/use-lojas";
 import { getLojasParaDia } from "@/lib/lojas-utils";
 import { entradaCurta, horarioDaCelula, horarioDoTurno, HORARIO_EXAUSTAO_PADRAO } from "@/lib/horarios";
 import { nomeDia } from "@/lib/datas";
@@ -137,7 +139,7 @@ function EditorCelula({
   const horarioAtual = horarioDaCelula(tecnico, celula, regras);
   const [horario, setHorario] = useState(horarioAtual);
   const [exaustao, setExaustao] = useState(celula?.horarioExaustaoOverride ?? HORARIO_EXAUSTAO_PADRAO);
-  const [novaLoja, setNovaLoja] = useState("");
+  const { nomes: todasLojas } = useLojas();
 
   useEffect(() => setHorario(horarioAtual), [horarioAtual]);
 
@@ -160,7 +162,6 @@ function EditorCelula({
     set({ lojasOverride: nova });
   };
 
-  const extras = lojas.filter((l) => !tecnico.hubs.includes(l));
 
   return (
     <div className="divide-y divide-border text-sm">
@@ -273,42 +274,13 @@ function EditorCelula({
               </button>
             )}
           </div>
-          {tecnico.hubs.length > 0 && (
-            <div className="max-h-32 space-y-1 overflow-y-auto scrollbar-thin">
-              {tecnico.hubs.map((h) => (
-                <label key={h} className="flex cursor-pointer items-center gap-2 rounded px-1 py-0.5 hover:bg-secondary">
-                  <Checkbox checked={lojas.includes(h)} onCheckedChange={() => toggleLoja(h)} />
-                  <span className="text-xs">{h}</span>
-                </label>
-              ))}
-            </div>
-          )}
-          {extras.length > 0 && (
-            <div className="flex flex-wrap gap-1">
-              {extras.map((l) => (
-                <span key={l} className="flex items-center gap-1 rounded bg-secondary px-1.5 py-0.5 text-[11px]">
-                  {l}
-                  <button type="button" onClick={() => toggleLoja(l)} aria-label={`Remover ${l}`}>
-                    <X className="h-3 w-3" />
-                  </button>
-                </span>
-              ))}
-            </div>
-          )}
-          <form
-            className="flex gap-1"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const v = novaLoja.trim();
-              if (v && !lojas.includes(v)) set({ lojasOverride: [...lojas, v] });
-              setNovaLoja("");
-            }}
-          >
-            <Input value={novaLoja} onChange={(e) => setNovaLoja(e.target.value)} placeholder="Outra loja" maxLength={40} className="h-7 text-xs" />
-            <Button type="submit" size="sm" variant="outline" className="h-7 px-2 text-xs">
-              Adicionar
-            </Button>
-          </form>
+          <SeletorLojas
+            opcoes={todasLojas}
+            selecionadas={lojas}
+            destaque={tecnico.hubs}
+            onToggle={toggleLoja}
+            alturaMax="max-h-40"
+          />
         </div>
       )}
     </div>

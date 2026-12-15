@@ -15,6 +15,7 @@ import { Tecnico } from "@/lib/types";
 import { X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { HorarioInput } from "@/components/horario-input";
+import { SeletorLojas } from "@/components/seletor-lojas";
 
 const DIAS_SEMANA = [
   { wd: 0, label: "Segunda" },
@@ -37,14 +38,13 @@ export function DialogTecnico({
   onOpenChange: (o: boolean) => void;
   initial?: Tecnico | null;
   onSave: (t: Tecnico) => void;
-  /** Lojas já cadastradas em outros técnicos, para sugestão */
+  /** Lojas cadastradas em Configurações */
   lojasConhecidas?: string[];
 }) {
   const [nome, setNome] = useState("");
   const [horario, setHorario] = useState("08h00 - 17h24");
   const [trabalhaFds, setTrabalhaFds] = useState(true);
   const [hubs, setHubs] = useState<string[]>([]);
-  const [hubInput, setHubInput] = useState("");
   const [ativo, setAtivo] = useState(true);
   const [lojasPorDia, setLojasPorDia] = useState<Record<number, string[]>>({});
   const [confirmando, setConfirmando] = useState<string | null>(null);
@@ -57,16 +57,9 @@ export function DialogTecnico({
       setHubs(initial?.hubs ?? []);
       setAtivo(initial?.ativo ?? true);
       setLojasPorDia(initial?.lojasPorDia ?? {});
-      setHubInput("");
       setConfirmando(null);
     }
   }, [open, initial]);
-
-  const addHub = (nomeLoja?: string) => {
-    const v = (nomeLoja ?? hubInput).trim();
-    if (v && !hubs.some((h) => h.toLowerCase() === v.toLowerCase())) setHubs([...hubs, v]);
-    setHubInput("");
-  };
 
   // Remove a loja e tira ela de todos os dias da semana
   const removerHub = (hub: string) => {
@@ -77,12 +70,15 @@ export function DialogTecnico({
     setConfirmando(null);
   };
 
-  const busca = hubInput.trim().toLowerCase();
-  const sugestoes = Array.from(new Set(lojasConhecidas))
-    .filter((l) => !hubs.some((h) => h.toLowerCase() === l.toLowerCase()))
-    .filter((l) => !busca || l.toLowerCase().includes(busca))
-    .sort((a, b) => a.localeCompare(b, "pt-BR"))
-    .slice(0, 12);
+  const toggleHub = (hub: string) => {
+    if (!hubs.includes(hub)) {
+      setHubs([...hubs, hub]);
+      return;
+    }
+    const usada = Object.values(lojasPorDia).some((ls) => ls.includes(hub));
+    if (usada) setConfirmando(hub);
+    else removerHub(hub);
+  };
 
   const toggleLojaDia = (wd: number, hub: string) => {
     const current = lojasPorDia[wd] ?? [];
@@ -143,64 +139,17 @@ export function DialogTecnico({
               <Switch id="fds" checked={trabalhaFds} onCheckedChange={setTrabalhaFds} />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="hubs">Lojas que atende (opcional)</Label>
-              <Input
-                id="hubs"
-                maxLength={40}
-                value={hubInput}
-                onChange={(e) => setHubInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    addHub();
-                  }
-                }}
-                placeholder="Digite e pressione Enter"
-              />
-              {hubs.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 pt-1">
-                  {hubs.map((h) =>
-                    confirmando === h ? (
-                      <Badge key={h} variant="destructive" className="gap-2 font-normal">
-                        Remover {h}?
-                        <button type="button" className="font-semibold underline" onClick={() => removerHub(h)}>
-                          Sim
-                        </button>
-                        <button type="button" className="underline opacity-80" onClick={() => setConfirmando(null)}>
-                          Não
-                        </button>
-                      </Badge>
-                    ) : (
-                      <Badge key={h} variant="secondary" className="font-normal gap-1">
-                        {h}
-                        <button
-                          type="button"
-                          onClick={() => setConfirmando(h)}
-                          aria-label={`Remover ${h}`}
-                          className="ml-0.5 opacity-60 hover:opacity-100"
-                        >
-                          <X className="h-3 w-3" />
-                        </button>
-                      </Badge>
-                    )
-                  )}
-                </div>
-              )}
-              {sugestoes.length > 0 && (
-                <div className="space-y-1 pt-1">
-                  <span className="text-[11px] text-muted-foreground">Lojas já cadastradas (clique para adicionar):</span>
-                  <div className="flex flex-wrap gap-1">
-                    {sugestoes.map((l) => (
-                      <button
-                        key={l}
-                        type="button"
-                        onClick={() => addHub(l)}
-                        className="rounded border border-dashed border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:border-primary hover:text-foreground"
-                      >
-                        + {l}
-                      </button>
-                    ))}
-                  </div>
+              <Label>Lojas que atende</Label>
+              <SeletorLojas opcoes={lojasConhecidas} selecionadas={hubs} onToggle={toggleHub} />
+              {confirmando && (
+                <div className="flex items-center gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-2 py-1.5 text-xs">
+                  <span className="flex-1">Remover {confirmando}? Ela sai também dos dias marcados.</span>
+                  <Button size="sm" variant="destructive" className="h-6 px-2 text-xs" onClick={() => removerHub(confirmando)}>
+                    Sim
+                  </Button>
+                  <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => setConfirmando(null)}>
+                    Não
+                  </Button>
                 </div>
               )}
             </div>

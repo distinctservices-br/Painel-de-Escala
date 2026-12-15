@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowDown, ArrowLeft, ArrowUp, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Check, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -23,6 +23,7 @@ import { DialogTecnico } from "@/components/dialog-tecnico";
 import { HorarioInput } from "@/components/horario-input";
 import { useTecnicos } from "@/hooks/use-tecnicos";
 import { useRegras } from "@/hooks/use-regras";
+import { useLojas } from "@/hooks/use-lojas";
 import { RegrasConfig, Tecnico, REGRAS_PADRAO } from "@/lib/types";
 
 function avisosRegras(r: RegrasConfig, tecnicos: Tecnico[]): string[] {
@@ -40,6 +41,7 @@ function avisosRegras(r: RegrasConfig, tecnicos: Tecnico[]): string[] {
 const Configuracoes = () => {
   const { tecnicos, upsert, remove, reordenar, isLoading: loadingTecs } = useTecnicos();
   const { regras: regrasDb, salvarRegras, salvando, isLoading: loadingRegras } = useRegras();
+  const { nomes: nomesLojas } = useLojas();
 
   const [dialogOpen, setDialogOpen] = useState(false);
   const [editando, setEditando] = useState<Tecnico | null>(null);
@@ -88,8 +90,13 @@ const Configuracoes = () => {
         <Tabs defaultValue="tecnicos">
           <TabsList>
             <TabsTrigger value="tecnicos">Técnicos</TabsTrigger>
+            <TabsTrigger value="lojas">Lojas</TabsTrigger>
             <TabsTrigger value="regras">Regras da escala</TabsTrigger>
           </TabsList>
+
+          <TabsContent value="lojas" className="mt-6">
+            <ListaLojas tecnicos={tecnicos} />
+          </TabsContent>
 
           {/* ── Técnicos ── */}
           <TabsContent value="tecnicos" className="mt-6 space-y-4">
@@ -273,7 +280,7 @@ const Configuracoes = () => {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         initial={editando}
-        lojasConhecidas={tecnicos.flatMap((t) => t.hubs)}
+        lojasConhecidas={nomesLojas}
         onSave={(t) => {
           upsert(t);
           toast.success(editando ? "Técnico atualizado" : "Técnico adicionado");
@@ -308,6 +315,118 @@ const Configuracoes = () => {
     </div>
   );
 };
+
+function ListaLojas({ tecnicos }: { tecnicos: Tecnico[] }) {
+  const { lojas, adicionar, renomear, apagar, isLoading } = useLojas();
+  const [nova, setNova] = useState("");
+  const [busca, setBusca] = useState("");
+  const [editando, setEditando] = useState<{ id: string; nome: string } | null>(null);
+  const [apagando, setApagando] = useState<{ id: string; nome: string } | null>(null);
+
+  const usoPorLoja = (nome: string) => tecnicos.filter((t) => t.hubs.includes(nome)).length;
+  const b = busca.trim().toLowerCase();
+  const lista = b ? lojas.filter((l) => l.nome.toLowerCase().includes(b)) : lojas;
+
+  const salvarNova = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!nova.trim()) return;
+    try {
+      await adicionar(nova);
+      toast.success("Loja adicionada");
+      setNova("");
+    } catch {
+      /* erro já mostrado */
+    }
+  };
+
+  if (isLoading) return <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex flex-wrap items-center gap-2">
+        <form onSubmit={salvarNova} className="flex flex-1 gap-2">
+          <Input value={nova} onChange={(e) => setNova(e.target.value)} placeholder="Nome da nova loja" maxLength={60} className="h-9 max-w-xs" />
+          <Button type="submit" className="gap-2" disabled={!nova.trim()}>
+            <Plus className="h-4 w-4" /> Adicionar
+          </Button>
+        </form>
+        <div className="relative">
+          <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+          <Input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Pesquisar" className="h-9 w-48 pl-8" />
+        </div>
+      </div>
+      <p className="text-sm text-muted-foreground">{lojas.length} lojas. Elas aparecem para escolher no cadastro do técnico e ao clicar num dia da escala.</p>
+
+      <div className="divide-y divide-border overflow-hidden rounded-xl border bg-card">
+        {lista.map((l) => {
+          const uso = usoPorLoja(l.nome);
+          const emEdicao = editando?.id === l.id;
+          return (
+            <div key={l.id} className="flex items-center gap-3 px-4 py-2.5">
+              {emEdicao ? (
+                <form
+                  className="flex flex-1 items-center gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    renomear({ id: l.id, antigo: l.nome, novo: editando.nome, tecnicos });
+                    setEditando(null);
+                  }}
+                >
+                  <Input autoFocus value={editando.nome} maxLength={60} onChange={(e) => setEditando({ id: l.id, nome: e.target.value })} className="h-8" />
+                  <Button type="submit" size="icon" variant="ghost" className="h-8 w-8" aria-label="Salvar">
+                    <Check className="h-4 w-4" />
+                  </Button>
+                  <Button type="button" size="icon" variant="ghost" className="h-8 w-8" aria-label="Cancelar" onClick={() => setEditando(null)}>
+                    <X className="h-4 w-4" />
+                  </Button>
+                </form>
+              ) : (
+                <>
+                  <span className="flex-1 text-sm">{l.nome}</span>
+                  {uso > 0 && <span className="text-xs text-muted-foreground">{uso} técnico(s)</span>}
+                  <Button variant="ghost" size="icon" className="h-8 w-8" aria-label={`Editar ${l.nome}`} onClick={() => setEditando({ id: l.id, nome: l.nome })}>
+                    <Pencil className="h-3.5 w-3.5" />
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="h-8 w-8 text-destructive hover:text-destructive"
+                    aria-label={`Apagar ${l.nome}`}
+                    onClick={() => setApagando({ id: l.id, nome: l.nome })}
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </Button>
+                </>
+              )}
+            </div>
+          );
+        })}
+        {lista.length === 0 && <p className="px-4 py-8 text-center text-sm text-muted-foreground">Nenhuma loja.</p>}
+      </div>
+
+      <AlertDialog open={!!apagando} onOpenChange={(o) => !o && setApagando(null)}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Apagar {apagando?.nome}?</AlertDialogTitle>
+            <AlertDialogDescription>Ela também sai dos técnicos que atendem essa loja.</AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Não</AlertDialogCancel>
+            <AlertDialogAction
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+              onClick={() => {
+                if (apagando) apagar({ ...apagando, tecnicos });
+                setApagando(null);
+              }}
+            >
+              Sim, apagar
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
+    </div>
+  );
+}
 
 function Secao({ titulo, texto, children }: { titulo: string; texto: string; children: React.ReactNode }) {
   return (

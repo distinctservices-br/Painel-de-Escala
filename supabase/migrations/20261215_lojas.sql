@@ -1,0 +1,3 @@
+-- Base de lojas (aplicada em 15/12/2026): tabela public.lojas com RLS
+-- (só o dono e usuários permitidos), limite de escrita e máximo de 200 lojas.
+-- As 22 lojas iniciais foram cadastradas para os usuários permitidos.

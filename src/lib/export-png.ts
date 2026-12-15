@@ -99,9 +99,9 @@ export function temaAtual(): "claro" | "escuro" {
 // ── Layout constants ─────────────────────────────────────────────────────────
 const SCALE    = 2;        // retina multiplier
 const W        = 1240;     // canvas logical width
-const COL_HDR  = 44;       // height of day-name header row
-const TOP_HDR  = 80;       // height of title + logo header
-const CELL_H   = 108;      // height of each week row
+const COL_HDR  = 38;       // height of day-name header row
+const TOP_HDR  = 64;       // height of title + logo header
+const CELL_H   = 120;      // height of each week row
 const DAY_COL  = W / 7;    // width of each day column (~177px)
 
 export async function gerarPngTecnico(
@@ -133,7 +133,7 @@ export async function gerarPngTecnico(
   }
 
   const numWeeks = weeks.length;
-  const H = TOP_HDR + COL_HDR + numWeeks * CELL_H + 24; // 24px bottom padding
+  const H = TOP_HDR + COL_HDR + numWeeks * CELL_H + 34;
 
   // ── Create canvas ──────────────────────────────────────────────────────────
   const canvas = document.createElement("canvas");
@@ -160,24 +160,24 @@ export async function gerarPngTecnico(
 
   // Logo (top-left)
   if (logoDataUrl) {
-    await drawLogo(ctx, logoDataUrl, 20, 10, 60);
+    await drawLogo(ctx, logoDataUrl, 20, 8, 48);
   }
 
   // Title: "MAIO 2026 — Ygor" centered
   ctx.fillStyle = C.txtSecondary;
-  ctx.font = `500 12px -apple-system, system-ui, sans-serif`;
+  ctx.font = `500 11px -apple-system, system-ui, sans-serif`;
   ctx.textAlign = "center";
   ctx.fillText(`ESCALA — ${nomeMes.toUpperCase()} ${ano}`, W / 2, TOP_HDR / 2 - 6);
 
   ctx.fillStyle = C.txtPrimary;
-  ctx.font = `700 22px -apple-system, system-ui, sans-serif`;
-  ctx.fillText(tec.nome.toUpperCase(), W / 2, TOP_HDR / 2 + 16);
+  ctx.font = `700 20px -apple-system, system-ui, sans-serif`;
+  ctx.fillText(tec.nome.toUpperCase(), W / 2, TOP_HDR / 2 + 14);
 
   ctx.textAlign = "left"; // reset
 
   // Horário (top-right)
   ctx.fillStyle = C.txtFaint;
-  ctx.font = `400 11px -apple-system, system-ui, sans-serif`;
+  ctx.font = `600 13px -apple-system, system-ui, sans-serif`;
   ctx.textAlign = "right";
   ctx.fillText(tec.horarioPadrao, W - 20, TOP_HDR / 2 + 6);
   ctx.textAlign = "left";
@@ -203,7 +203,7 @@ export async function gerarPngTecnico(
     }
 
     ctx.fillStyle = isSat ? C.satHeaderTxt : isSun ? C.sunHeaderTxt : C.colHeaderTxt;
-    ctx.font = `600 13px -apple-system, system-ui, sans-serif`;
+    ctx.font = `700 15px -apple-system, system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.fillText(NOMES_DIAS[wd], x + DAY_COL / 2, colHdrY + COL_HDR / 2 + 5);
     ctx.textAlign = "left";
@@ -277,8 +277,8 @@ export async function gerarPngTecnico(
                        : C.txtPrimary;
 
         ctx.fillStyle = dayColor;
-        ctx.font = `700 16px -apple-system, system-ui, sans-serif`;
-        ctx.fillText(String(dia).padStart(2, "0"), cx, cy + 14);
+        ctx.font = `700 21px -apple-system, system-ui, sans-serif`;
+        ctx.fillText(String(dia).padStart(2, "0"), cx, cy + 17);
 
         if (status === "folga") {
           // FOLGA — centered badge + text
@@ -286,14 +286,14 @@ export async function gerarPngTecnico(
         } else {
           if (lojas.length > 0) {
             // Reserve exactly 20px at the bottom for the schedule time
-            const SCHEDULE_RESERVED = 26;
-            const lojasAvailableH = CELL_H - 28 - SCHEDULE_RESERVED;
+            const SCHEDULE_RESERVED = 28;
+            const lojasAvailableH = CELL_H - 34 - SCHEDULE_RESERVED;
 
             drawLojas(
               ctx,
               lojas,
               cellX,
-              rowY + 28,           // start Y (below day number)
+              rowY + 34,           // start Y (below day number)
               DAY_COL,
               lojasAvailableH,
               status === "plantao"  ? C.plantaoTxt
@@ -306,7 +306,7 @@ export async function gerarPngTecnico(
           {
             const scheduleY = rowY + CELL_H - 9;
             ctx.fillStyle = status === "exaustao" ? C.exaustTxt : C.txtSecondary;
-            ctx.font = `700 13px -apple-system, system-ui, sans-serif`;
+            ctx.font = `700 15px -apple-system, system-ui, sans-serif`;
             ctx.textAlign = "center";
             ctx.fillText(horarioEfetivo, cellX + DAY_COL / 2, scheduleY);
             ctx.textAlign = "left";
@@ -315,10 +315,10 @@ export async function gerarPngTecnico(
           // Status badge (PLANTÃO or EXAUSTÃO)
           if (status === "plantao") {
             const label = `FDS ${entradaCurta(horarioEfetivo)}`;
-            ctx.font = `700 9px -apple-system, system-ui, sans-serif`;
+            ctx.font = `700 11px -apple-system, system-ui, sans-serif`;
             const tw = ctx.measureText(label).width;
             const bw = tw + 10;
-            const bh = 15;
+            const bh = 18;
             const bx = cellX + DAY_COL - bw - 8;
             const by = rowY + 8;
 
@@ -329,19 +329,19 @@ export async function gerarPngTecnico(
 
             ctx.fillStyle = C.plantaoTxt;
             ctx.textAlign = "center";
-            ctx.fillText(label, bx + bw / 2, by + 10);
+            ctx.fillText(label, bx + bw / 2, by + 13);
             ctx.textAlign = "left";
           } else if (status === "exaustao") {
             // Draw exaustão schedule time + badge together on the top-right,
             // same line as the day number
 
             const badgeLabel = "EXAUSTÃO";
-            ctx.font = `700 9px -apple-system, system-ui, sans-serif`;
+            ctx.font = `700 11px -apple-system, system-ui, sans-serif`;
             const badgeTw = ctx.measureText(badgeLabel).width;
             const badgeW  = badgeTw + 10;
-            const badgeH  = 15;
+            const badgeH  = 18;
 
-            ctx.font = `400 9px -apple-system, system-ui, sans-serif`;
+            ctx.font = `600 11px -apple-system, system-ui, sans-serif`;
             const timeTw = ctx.measureText(horarioExaustao).width;
 
             const GAP       = 5;  // space between time and badge
@@ -351,9 +351,9 @@ export async function gerarPngTecnico(
 
             // Draw schedule time (left of badge)
             ctx.fillStyle = C.exaustTxt;
-            ctx.font = `400 9px -apple-system, system-ui, sans-serif`;
+            ctx.font = `600 11px -apple-system, system-ui, sans-serif`;
             ctx.textAlign = "left";
-            ctx.fillText(horarioExaustao, startX, topY + 10);
+            ctx.fillText(horarioExaustao, startX, topY + 13);
 
             // Draw badge (right of time)
             const bx = startX + timeTw + GAP;
@@ -364,9 +364,9 @@ export async function gerarPngTecnico(
             ctx.stroke();
 
             ctx.fillStyle = C.exaustTxt;
-            ctx.font = `700 9px -apple-system, system-ui, sans-serif`;
+            ctx.font = `700 11px -apple-system, system-ui, sans-serif`;
             ctx.textAlign = "center";
-            ctx.fillText(badgeLabel, bx + badgeW / 2, by + 10);
+            ctx.fillText(badgeLabel, bx + badgeW / 2, by + 13);
             ctx.textAlign = "left";
           }
         }
@@ -396,12 +396,12 @@ export async function gerarPngTecnico(
   // Hubs list
   if (tec.hubs.length > 0) {
     ctx.fillStyle = C.txtFaint;
-    ctx.font = `500 11px -apple-system, system-ui, sans-serif`;
+    ctx.font = `600 13px -apple-system, system-ui, sans-serif`;
     ctx.textAlign = "center";
     ctx.fillText(
-      `HUBS:  ${tec.hubs.join("  ·  ")}`,
+      `LOJAS:  ${tec.hubs.join("  ·  ")}`,
       W / 2,
-      footerY + 12
+      footerY + 14
     );
     ctx.textAlign = "left";
   }
@@ -434,9 +434,9 @@ function drawLojas(
   const centerX = cellX + cellW / 2;
 
   // Try font sizes from 12 down to 8
-  for (let fontSize = 12; fontSize >= 8; fontSize--) {
+  for (let fontSize = 16; fontSize >= 9; fontSize--) {
     ctx.font = `600 ${fontSize}px -apple-system, system-ui, sans-serif`;
-    const lineH = fontSize + 5;
+    const lineH = fontSize + 4;
 
     // Build lines by wrapping stores
     const lines: string[] = [];
@@ -462,7 +462,7 @@ function drawLojas(
     const totalH = lines.length * lineH;
 
     // Check if everything fits in the available height
-    if (totalH <= availableH || fontSize === 8) {
+    if (totalH <= availableH || fontSize === 9) {
       // Draw all lines centered
       ctx.fillStyle = color;
       ctx.textAlign = "center";
@@ -488,10 +488,10 @@ function drawStatusBadge(
   borderColor: string,
   bottom = false
 ) {
-  ctx.font = `700 11px -apple-system, system-ui, sans-serif`;
+  ctx.font = `700 15px -apple-system, system-ui, sans-serif`;
   const tw   = ctx.measureText(label).width;
-  const bw   = tw + 20;
-  const bh   = 20;
+  const bw   = tw + 24;
+  const bh   = 26;
   const bx   = cellX + (cellW - bw) / 2;
   const by   = bottom
     ? cellY + cellH - bh - 10
@@ -504,7 +504,7 @@ function drawStatusBadge(
 
   ctx.fillStyle = textColor;
   ctx.textAlign = "center";
-  ctx.fillText(label, cellX + cellW / 2, by + 13);
+  ctx.fillText(label, cellX + cellW / 2, by + 18);
   ctx.textAlign = "left";
 }
 

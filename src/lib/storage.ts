@@ -200,3 +200,63 @@ export async function saveRegras(regras: RegrasConfig) {
 
   if (error) throw error;
 }
+
+// ── Lojas ───────────────────────────────────────────────────────────────────
+
+export type Loja = { id: string; nome: string; ordem: number };
+
+export async function getLojas(): Promise<Loja[]> {
+  const user = await usuarioAtual();
+  if (!user) return [];
+  const { data, error } = await supabase
+    .from("lojas")
+    .select("id, nome, ordem")
+    .eq("user_id", user.id)
+    .order("nome", { ascending: true });
+  if (error) throw error;
+  return data ?? [];
+}
+
+export async function addLoja(nome: string) {
+  const user = await usuarioAtual();
+  if (!user) throw new Error("Não autenticado");
+  const n = nome.trim().slice(0, 60);
+  if (!n) return;
+  const { error } = await supabase.from("lojas").insert([{ user_id: user.id, nome: n }]);
+  if (error) {
+    if (error.code === "23505") throw new Error("Essa loja já existe");
+    throw error;
+  }
+}
+
+/** Renomeia a loja e atualiza os técnicos que usam o nome antigo */
+export async function renomearLoja(id: string, antigo: string, novo: string, tecnicos: Tecnico[]) {
+  const n = novo.trim().slice(0, 60);
+  if (!n || n === antigo) return;
+  const { error } = await supabase.from("lojas").update({ nome: n }).eq("id", id);
+  if (error) {
+    if (error.code === "23505") throw new Error("Já existe uma loja com esse nome");
+    throw error;
+  }
+  const troca = (l: string) => (l === antigo ? n : l);
+  for (const t of tecnicos) {
+    const usa = t.hubs.includes(antigo) || Object.values(t.lojasPorDia).some((ls) => ls.includes(antigo));
+    if (!usa) continue;
+    const lojasPorDia: Record<number, string[]> = {};
+    for (const [wd, ls] of Object.entries(t.lojasPorDia)) lojasPorDia[Number(wd)] = ls.map(troca);
+    await saveTecnico({ ...t, hubs: t.hubs.map(troca), lojasPorDia });
+  }
+}
+
+/** Apaga a loja e tira ela de todos os técnicos */
+export async function apagarLoja(id: string, nome: string, tecnicos: Tecnico[]) {
+  const { error } = await supabase.from("lojas").delete().eq("id", id);
+  if (error) throw error;
+  for (const t of tecnicos) {
+    const usa = t.hubs.includes(nome) || Object.values(t.lojasPorDia).some((ls) => ls.includes(nome));
+    if (!usa) continue;
+    const lojasPorDia: Record<number, string[]> = {};
+    for (const [wd, ls] of Object.entries(t.lojasPorDia)) lojasPorDia[Number(wd)] = ls.filter((l) => l !== nome);
+    await saveTecnico({ ...t, hubs: t.hubs.filter((h) => h !== nome), lojasPorDia });
+  }
+}
