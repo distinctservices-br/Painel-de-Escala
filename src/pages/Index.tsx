@@ -47,6 +47,7 @@ const Index = () => {
   const [dialogGerarOpen, setDialogGerarOpen] = useState(false);
   const [dialogExportarOpen, setDialogExportarOpen] = useState(false);
   const [dialogLimparOpen, setDialogLimparOpen] = useState(false);
+  const [dialogOutraOpen, setDialogOutraOpen] = useState(false);
   const [tecSelecionado, setTecSelecionado] = useState<string | null>(null);
   const [gerando, setGerando] = useState(false);
 
@@ -164,7 +165,7 @@ const Index = () => {
           </div>
           {escala && (
             <>
-              <Button variant="outline" onClick={() => executarGeracao()} disabled={gerando || antesDa5x2} className="gap-2">
+              <Button variant="outline" onClick={() => setDialogOutraOpen(true)} disabled={gerando || antesDa5x2} className="gap-2">
                 <Shuffle className="h-4 w-4" />
                 <span className="hidden sm:inline">Outra opção</span>
               </Button>
@@ -251,6 +252,28 @@ const Index = () => {
         anoAtual={ano}
         mesAtual={mes}
       />
+
+      <AlertDialog open={dialogOutraOpen} onOpenChange={setDialogOutraOpen}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Gerar outra opção de {NOMES_MES[mes - 1]} {ano}?</AlertDialogTitle>
+            <AlertDialogDescription>
+              A escala atual será trocada por uma nova, e os ajustes feitos à mão neste mês serão perdidos. Você pode desfazer logo depois.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>Cancelar</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => {
+                setDialogOutraOpen(false);
+                executarGeracao();
+              }}
+            >
+              Sim, gerar outra
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       <AlertDialog open={dialogLimparOpen} onOpenChange={setDialogLimparOpen}>
         <AlertDialogContent>

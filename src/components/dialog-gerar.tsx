@@ -52,7 +52,7 @@ export function DialogGerar({
               {primeiro !== null && primeiro > 1 && (
                 <p>Os dias 1 a {primeiro - 1} ficam como estão. A escala nova começa no dia {primeiro}.</p>
               )}
-              {temEscala && <p>A escala atual será substituída. Você pode desfazer logo depois.</p>}
+              {temEscala && <p className="font-medium text-foreground">A escala atual será substituída e os ajustes feitos à mão neste mês serão perdidos. Você pode desfazer logo depois.</p>}
             </div>
           </AlertDialogDescription>
         </AlertDialogHeader>
