@@ -1,7 +1,7 @@
-import { memo, useEffect, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { CelulaEscala, RegrasConfig, StatusDia, Tecnico, TurnoFds } from "@/lib/types";
 import { cn } from "@/lib/utils";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -10,7 +10,7 @@ import { SeletorLojas } from "@/components/seletor-lojas";
 import { useLojas } from "@/hooks/use-lojas";
 import { getLojasParaDia } from "@/lib/lojas-utils";
 import { entradaCurta, horarioDaCelula, horarioDoTurno, HORARIO_EXAUSTAO_PADRAO } from "@/lib/horarios";
-import { nomeDia } from "@/lib/datas";
+import { NOMES_DIA, NOMES_MES } from "@/lib/datas";
 import { RotateCcw, X } from "lucide-react";
 
 type Props = {
@@ -29,6 +29,12 @@ type Props = {
 
 function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoInicio, inicioSemana, isProblema, onChange }: Props) {
   const [open, setOpen] = useState(false);
+  // Ao fechar (X ou clique fora), aplica o que ficou pendente no editor
+  const pendente = useRef<(() => void) | null>(null);
+  const mudarAberto = (o: boolean) => {
+    if (!o) pendente.current?.();
+    setOpen(o);
+  };
   const isWeekend = wd >= 5;
   const status = celula?.status;
   const set = (patch: Partial<CelulaEscala>) => onChange(tecnico.id, dia, patch);
@@ -69,10 +75,10 @@ function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoI
   }
 
   return (
-    <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>
+    <>
         <button
           type="button"
+          onClick={() => setOpen(true)}
           aria-label={`${tecnico.nome}, dia ${dia}`}
           className={cn(
             "relative flex h-[60px] min-w-[42px] flex-1 basis-0 flex-col overflow-hidden items-center justify-center gap-0.5 border-b border-r border-border outline-none transition-colors",
@@ -96,23 +102,28 @@ function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoI
             <span className="absolute right-1 top-1 h-1.5 w-1.5 rounded-full bg-primary/70" title="Horário personalizado" />
           )}
         </button>
-      </PopoverTrigger>
-      <PopoverContent className="w-72 p-0" align="center" side="bottom" onOpenAutoFocus={(e) => e.preventDefault()}>
+      <Dialog open={open} onOpenChange={mudarAberto}>
+      <DialogContent
+        className="max-h-[85vh] w-[calc(100vw-2rem)] max-w-sm gap-0 overflow-y-auto p-0 scrollbar-thin"
+        onOpenAutoFocus={(e) => e.preventDefault()}
+      >
         {open && (
           <EditorCelula
             tecnico={tecnico}
             dia={dia}
+            ano={ano}
             mes={mes}
             wd={wd}
             celula={celula}
             regras={regras}
             lojas={celula ? getLojasParaDia(tecnico, dia, ano, mes, celula) : []}
             set={set}
-            fechar={() => setOpen(false)}
+            pendente={pendente}
           />
         )}
-      </PopoverContent>
-    </Popover>
+      </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -121,23 +132,25 @@ export const EscalaCelula = memo(EscalaCelulaBase);
 function EditorCelula({
   tecnico,
   dia,
+  ano,
   mes,
   wd,
   celula,
   regras,
   lojas,
   set,
-  fechar,
+  pendente,
 }: {
   tecnico: Tecnico;
   dia: number;
+  ano: number;
   mes: number;
   wd: number;
   celula: CelulaEscala | undefined;
   regras: RegrasConfig;
   lojas: string[];
   set: (patch: Partial<CelulaEscala>) => void;
-  fechar: () => void;
+  pendente: React.MutableRefObject<(() => void) | null>;
 }) {
   const isWeekend = wd >= 5;
   const status = celula?.status;
@@ -147,6 +160,16 @@ function EditorCelula({
   const { nomes: todasLojas } = useLojas();
 
   useEffect(() => setHorario(horarioAtual), [horarioAtual]);
+
+  // Salva horários digitados e não aplicados quando o modal fecha
+  const exaustaoAtual = celula?.horarioExaustaoOverride ?? HORARIO_EXAUSTAO_PADRAO;
+  pendente.current = () => {
+    if (!status || status === "folga") return;
+    const patch: Partial<CelulaEscala> = {};
+    if (horario && horario !== horarioAtual) patch.horarioOverride = horario;
+    if (status === "exaustao" && exaustao && exaustao !== exaustaoAtual) patch.horarioExaustaoOverride = exaustao;
+    if (Object.keys(patch).length) set(patch);
+  };
 
   const trabalhoStatus: StatusDia = isWeekend ? "plantao" : "trabalho";
   const opcoes: { valor: StatusDia; label: string }[] = [
@@ -170,19 +193,14 @@ function EditorCelula({
 
   return (
     <div className="divide-y divide-border text-sm">
-      <div className="flex items-center justify-between px-3 py-2">
-        <div>
-          <div className="font-medium">{tecnico.nome}</div>
-          <div className="text-xs text-muted-foreground">
-            {nomeDia(wd)}, {String(dia).padStart(2, "0")}/{String(mes).padStart(2, "0")}
-          </div>
-        </div>
-        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={fechar} aria-label="Fechar">
-          <X className="h-4 w-4" />
-        </Button>
+      <div className="px-4 py-3 pr-12">
+        <DialogTitle className="text-base font-semibold">{tecnico.nome}</DialogTitle>
+        <DialogDescription className="text-sm">
+          {NOMES_DIA[wd]}, {dia} de {NOMES_MES[mes - 1].toLowerCase()} de {ano}
+        </DialogDescription>
       </div>
 
-      <div className="space-y-2 px-3 py-3">
+      <div className="space-y-2 px-4 py-3">
         <div className="grid grid-cols-3 gap-1 rounded-lg bg-secondary p-1">
           {opcoes.map((o) => {
             const ativo = status === o.valor || (o.valor === "trabalho" && !status && !isWeekend);
@@ -229,7 +247,7 @@ function EditorCelula({
       </div>
 
       {status && status !== "folga" && (
-        <div className="space-y-2 px-3 py-3">
+        <div className="space-y-2 px-4 py-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">Horário deste dia</span>
             {celula?.horarioOverride && (
@@ -282,7 +300,7 @@ function EditorCelula({
       )}
 
       {status && status !== "folga" && (
-        <div className="space-y-2 px-3 py-3">
+        <div className="space-y-2 px-4 py-3">
           <div className="flex items-center justify-between">
             <span className="text-xs font-medium text-muted-foreground">Lojas</span>
             {celula?.lojasOverride && (

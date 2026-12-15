@@ -118,10 +118,8 @@ export function EscalaTabela({
                   <span className="truncate">{tec.nome}</span>
                   {tecsProblema.has(tec.id) && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />}
                 </div>
-                <div className="truncate text-[11px] text-muted-foreground">
-                  {tec.horarioPadrao.replace(" - ", " às ")}
-                  {!tec.trabalhaFds && " · seg a sex"}
-                </div>
+                <div className="truncate text-[11px] text-muted-foreground">{tec.horarioPadrao.replace(" - ", " às ")}</div>
+                {!tec.trabalhaFds && <div className="text-[10px] leading-tight text-muted-foreground">só seg a sex</div>}
               </button>
               {dias.map(({ dia, wd }) => {
                 const key = `${tec.id}:${dia}`;
