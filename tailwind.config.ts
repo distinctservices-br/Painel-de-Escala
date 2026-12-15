@@ -56,6 +56,8 @@ export default {
           "exaustao-bg": "hsl(var(--status-exaustao-bg))",
           "exaustao-fg": "hsl(var(--status-exaustao-fg))",
           "turnob-bg": "hsl(var(--status-turnob-bg))",
+          "grade": "hsl(var(--grid-header))",
+          "grade-hover": "hsl(var(--grid-header-hover))",
           "turnob-fg": "hsl(var(--status-turnob-fg))",
           "ok": "hsl(var(--status-ok))",
         },

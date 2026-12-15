@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -28,7 +28,7 @@ import { useRegras } from "@/hooks/use-regras";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { gerarEscala } from "@/lib/gerador-escala";
 import { validarEscala } from "@/lib/validador";
-import { getEscalaAnterior } from "@/lib/storage";
+import { getEscala, getEscalaAnterior } from "@/lib/storage";
 import { formatarDataCurta, NOMES_MES, primeiroDia5x2 } from "@/lib/datas";
 import { entradaCurta } from "@/lib/horarios";
 import { supabase } from "@/lib/supabase";
@@ -68,6 +68,15 @@ const Index = () => {
     [ano, mes, setMes]
   );
   useKeyboardShortcuts(atalhos);
+
+  // Carrega antes o mês anterior e o próximo, para trocar de mês sem esperar
+  useEffect(() => {
+    const ant = mes === 1 ? [ano - 1, 12] : [ano, mes - 1];
+    const prox = mes === 12 ? [ano + 1, 1] : [ano, mes + 1];
+    for (const [a, m] of [ant, prox]) {
+      queryClient.prefetchQuery({ queryKey: ["escala", a, m], queryFn: () => getEscala(a, m), staleTime: 60_000 });
+    }
+  }, [ano, mes, queryClient]);
 
   const issues = useMemo(() => (escala ? validarEscala(escala, tecnicos, regras) : []), [escala, tecnicos, regras]);
 
@@ -175,8 +184,13 @@ const Index = () => {
         </div>
 
         {isLoading ? (
-          <div className="flex h-64 items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+          <div className="space-y-5" aria-busy="true" aria-label="Carregando">
+            <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+              {[0, 1, 2, 3].map((i) => (
+                <div key={i} className="h-[104px] animate-pulse rounded-xl border bg-secondary/50" />
+              ))}
+            </div>
+            <div className="h-[520px] animate-pulse rounded-xl border bg-secondary/50" />
           </div>
         ) : !escala ? (
           <EstadoVazio

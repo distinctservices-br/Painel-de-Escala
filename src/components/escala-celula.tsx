@@ -77,6 +77,7 @@ function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoI
           className={cn(
             "relative flex h-[60px] w-[64px] shrink-0 flex-col items-center justify-center gap-0.5 border-b border-r border-border outline-none transition-colors",
             inicioSemana && "shadow-[inset_2px_0_0_hsl(var(--border))]",
+            "after:pointer-events-none after:absolute after:inset-0 group-hover:after:bg-foreground/[0.04]",
             "hover:brightness-95 dark:hover:brightness-125 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             fundo,
             isWeekend && !celula && !antesDoInicio && "bg-weekend",

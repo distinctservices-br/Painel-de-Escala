@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef } from "react";
 import { CelulaEscala, EscalaMensal, RegrasConfig, Tecnico } from "@/lib/types";
 import { diasNoMes, nomeDia, weekdayMon0, primeiroDia5x2 } from "@/lib/datas";
 import { ValidationIssue, resumoDias } from "@/lib/validador";
@@ -40,6 +40,16 @@ export function EscalaTabela({
     [ano, mes, nd, primeiro, ativos, escala]
   );
 
+  // Ao abrir o mês atual, rola até perto de hoje
+  const rolagem = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = rolagem.current;
+    if (!el) return;
+    const idx = dias.findIndex((d) => d.dia === diaHoje);
+    el.scrollLeft = idx > 2 ? (idx - 2) * 64 : 0;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ano, mes]);
+
   const resumo = useMemo(() => {
     const visiveis = new Set(dias.map((d) => d.dia));
     return resumoDias(escala, tecnicos).filter((r) => visiveis.has(r.dia));
@@ -64,11 +74,11 @@ export function EscalaTabela({
 
   return (
     <div className="overflow-hidden rounded-xl border bg-card">
-      <div className="overflow-x-auto scrollbar-thin">
+      <div ref={rolagem} className="overflow-x-auto scroll-smooth scrollbar-thin">
         <div className="inline-block min-w-full align-top">
           {/* Cabeçalho */}
-          <div className="flex border-b border-border">
-            <div className="sticky left-0 z-20 flex h-14 w-[180px] shrink-0 items-end border-r border-border bg-card px-4 pb-2 text-xs font-medium text-muted-foreground">
+          <div className="flex border-b-2 border-border bg-status-grade">
+            <div className="sticky left-0 z-20 flex h-14 w-[180px] shrink-0 items-end border-r-2 border-border bg-status-grade px-4 pb-2 text-xs font-semibold text-muted-foreground">
               Técnico
             </div>
             {dias.map(({ dia, wd }) => (
@@ -76,9 +86,8 @@ export function EscalaTabela({
                 key={dia}
                 className={cn(
                   "flex h-14 w-[64px] shrink-0 flex-col items-center justify-center border-r border-border",
-                  wd >= 5 ? "bg-weekend" : "",
                   wd === 0 && "shadow-[inset_2px_0_0_hsl(var(--border))]",
-                  diasProblema.has(dia) && "bg-destructive/10"
+                  diasProblema.has(dia) && "bg-destructive/15"
                 )}
               >
                 <span className={cn("text-[10px] uppercase tracking-wide", wd >= 5 ? "font-semibold text-foreground/80" : "text-muted-foreground")}>
@@ -98,18 +107,18 @@ export function EscalaTabela({
 
           {/* Linhas */}
           {ativos.map((tec) => (
-            <div key={tec.id} className="flex">
+            <div key={tec.id} className="group flex">
               <button
                 type="button"
                 onClick={() => onSelecionarTecnico(tec.id)}
-                className="sticky left-0 z-10 flex h-[60px] w-[180px] shrink-0 flex-col justify-center border-b border-r border-border bg-card px-4 text-left transition-colors hover:bg-secondary"
+                className="sticky left-0 z-10 flex h-[60px] w-[180px] shrink-0 flex-col justify-center border-b border-r-2 border-border bg-status-grade px-4 text-left transition-colors group-hover:bg-status-grade-hover"
                 aria-label={`Ver resumo de ${tec.nome}`}
               >
                 <div className={cn("flex items-center gap-1.5 text-sm font-medium", tecsProblema.has(tec.id) && "text-destructive")}>
                   <span className="truncate">{tec.nome}</span>
                   {tecsProblema.has(tec.id) && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />}
                   {!tec.trabalhaFds && (
-                    <span className="shrink-0 rounded bg-secondary px-1.5 py-px text-[10px] font-normal text-muted-foreground">seg a sex</span>
+                    <span className="shrink-0 rounded bg-background px-1.5 py-px text-[10px] font-normal text-muted-foreground">seg a sex</span>
                   )}
                 </div>
                 <div className="truncate text-[11px] text-muted-foreground">{tec.horarioPadrao.replace(" - ", " às ")}</div>
@@ -137,8 +146,8 @@ export function EscalaTabela({
           ))}
 
           {/* Cobertura */}
-          <div className="flex bg-secondary/40">
-            <div className="sticky left-0 z-10 flex h-14 w-[180px] shrink-0 flex-col justify-center border-r border-border bg-secondary px-4">
+          <div className="flex border-t-2 border-border bg-status-grade">
+            <div className="sticky left-0 z-10 flex h-14 w-[180px] shrink-0 flex-col justify-center border-r-2 border-border bg-status-grade px-4">
               <div className="text-xs font-medium">Trabalhando</div>
               <div className="text-[10px] text-muted-foreground">
                 FDS: {entradaCurta(regras.turnoFdsA)} / {entradaCurta(regras.turnoFdsB)}

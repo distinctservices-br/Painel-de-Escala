@@ -45,6 +45,8 @@
     --status-turnob-fg: 262 55% 45%;
     --status-ok: 152 60% 36%;
     --weekend-bg: 240 5% 96%;
+    --grid-header: 240 6% 92%;
+    --grid-header-hover: 240 6% 87%;
   }
 
   .dark {
@@ -86,6 +88,8 @@
     --status-turnob-fg: 262 90% 80%;
     --status-ok: 152 55% 50%;
     --weekend-bg: 240 6% 9%;
+    --grid-header: 240 5% 15%;
+    --grid-header-hover: 240 5% 20%;
   }
 }
 
