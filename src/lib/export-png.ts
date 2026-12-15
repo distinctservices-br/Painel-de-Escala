@@ -286,14 +286,14 @@ export async function gerarPngTecnico(
         } else {
           if (lojas.length > 0) {
             // Reserve exactly 20px at the bottom for the schedule time
-            const SCHEDULE_RESERVED = 20;
-            const lojasAvailableH = CELL_H - 32 - SCHEDULE_RESERVED;
+            const SCHEDULE_RESERVED = 26;
+            const lojasAvailableH = CELL_H - 28 - SCHEDULE_RESERVED;
 
             drawLojas(
               ctx,
               lojas,
               cellX,
-              rowY + 32,           // start Y (below day number)
+              rowY + 28,           // start Y (below day number)
               DAY_COL,
               lojasAvailableH,
               status === "plantao"  ? C.plantaoTxt
@@ -304,9 +304,9 @@ export async function gerarPngTecnico(
 
           // Draw regular schedule time at bottom for ALL working statuses
           {
-            const scheduleY = rowY + CELL_H - 8;
-            ctx.fillStyle = status === "exaustao" ? C.exaustTxt : C.txtFaint;
-            ctx.font = `400 10px -apple-system, system-ui, sans-serif`;
+            const scheduleY = rowY + CELL_H - 9;
+            ctx.fillStyle = status === "exaustao" ? C.exaustTxt : C.txtSecondary;
+            ctx.font = `700 13px -apple-system, system-ui, sans-serif`;
             ctx.textAlign = "center";
             ctx.fillText(horarioEfetivo, cellX + DAY_COL / 2, scheduleY);
             ctx.textAlign = "left";
