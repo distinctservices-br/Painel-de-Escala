@@ -22,11 +22,12 @@ type Props = {
   celula: CelulaEscala | undefined;
   regras: RegrasConfig;
   antesDoInicio: boolean;
+  inicioSemana?: boolean;
   isProblema?: boolean;
   onChange: (tecId: string, dia: number, patch: Partial<CelulaEscala>) => void;
 };
 
-function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoInicio, isProblema, onChange }: Props) {
+function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoInicio, inicioSemana, isProblema, onChange }: Props) {
   const [open, setOpen] = useState(false);
   const isWeekend = wd >= 5;
   const status = celula?.status;
@@ -49,7 +50,9 @@ function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoI
     conteudo = (
       <span className="text-[11px] font-semibold leading-tight text-status-exaustao-fg">
         Exaust.
-        <span className="block font-normal">{entradaCurta(celula.horarioExaustaoOverride ?? HORARIO_EXAUSTAO_PADRAO)}</span>
+        {celula.horarioExaustaoOverride && (
+          <span className="block font-normal">{entradaCurta(celula.horarioExaustaoOverride)}</span>
+        )}
       </span>
     );
   } else if (status === "plantao") {
@@ -72,7 +75,8 @@ function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoI
           type="button"
           aria-label={`${tecnico.nome}, dia ${dia}`}
           className={cn(
-            "relative flex h-14 w-[52px] shrink-0 flex-col items-center justify-center gap-0.5 border-b border-r border-border outline-none transition-colors",
+            "relative flex h-[60px] w-[64px] shrink-0 flex-col items-center justify-center gap-0.5 border-b border-r border-border outline-none transition-colors",
+            inicioSemana && "shadow-[inset_2px_0_0_hsl(var(--border))]",
             "hover:brightness-95 dark:hover:brightness-125 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             fundo,
             isWeekend && !celula && !antesDoInicio && "bg-weekend",
@@ -82,7 +86,7 @@ function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoI
         >
           {conteudo}
           {lojas.length > 0 && (
-            <span className="max-w-[46px] truncate text-[9px] leading-none text-muted-foreground" title={lojas.join(", ")}>
+            <span className="max-w-[58px] truncate text-[10px] leading-none text-muted-foreground" title={lojas.join(", ")}>
               {lojas[0]}
               {lojas.length > 1 && ` +${lojas.length - 1}`}
             </span>
@@ -248,9 +252,25 @@ function EditorCelula({
 
           {status === "exaustao" && (
             <>
-              <span className="block pt-1 text-xs font-medium text-muted-foreground">Horário da exaustão</span>
-              <HorarioInput value={exaustao} onChange={setExaustao} />
-              {exaustao !== (celula?.horarioExaustaoOverride ?? HORARIO_EXAUSTAO_PADRAO) && (
+              <span className="block pt-1 text-xs font-medium text-muted-foreground">Horário da exaustão (opcional)</span>
+              <div className="flex items-center gap-2">
+                <HorarioInput value={exaustao} onChange={setExaustao} duracaoSeVazio={4 * 60} />
+                {exaustao && (
+                  <Button
+                    size="icon"
+                    variant="ghost"
+                    className="h-8 w-8 shrink-0"
+                    aria-label="Limpar horário da exaustão"
+                    onClick={() => {
+                      setExaustao("");
+                      set({ horarioExaustaoOverride: null });
+                    }}
+                  >
+                    <X className="h-4 w-4" />
+                  </Button>
+                )}
+              </div>
+              {exaustao && exaustao !== (celula?.horarioExaustaoOverride ?? HORARIO_EXAUSTAO_PADRAO) && (
                 <Button size="sm" className="h-7 w-full text-xs" onClick={() => set({ horarioExaustaoOverride: exaustao })}>
                   Aplicar exaustão
                 </Button>

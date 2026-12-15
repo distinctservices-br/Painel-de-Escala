@@ -22,14 +22,18 @@ export function HorarioInput({
   onChange,
   className,
   id,
+  duracaoSeVazio = DURACAO_PADRAO,
 }: {
   value: string;
   onChange: (v: string) => void;
   className?: string;
   id?: string;
+  /** Duração usada quando o campo começa vazio (em minutos) */
+  duracaoSeVazio?: number;
 }) {
-  const h = parseHorario(value) ?? { entrada: "08:00", saida: "17:24" };
-  const dur = ((paraMin(h.saida) - paraMin(h.entrada) + 1440) % 1440) || DURACAO_PADRAO;
+  const vazio = !value;
+  const h = parseHorario(value) ?? (vazio ? { entrada: "", saida: "" } : { entrada: "08:00", saida: "17:24" });
+  const dur = vazio ? duracaoSeVazio : ((paraMin(h.saida) - paraMin(h.entrada) + 1440) % 1440) || DURACAO_PADRAO;
 
   return (
     <div className={cn("flex items-center gap-2", className)}>

@@ -9,7 +9,7 @@ function textoCelula(escala: EscalaMensal, t: Tecnico, dia: number, regras: Regr
   if (!c) return "";
   if (c.status === "folga") return "Folga";
   const horario = horarioDaCelula(t, c, regras);
-  if (c.status === "exaustao") return `Exaustão ${c.horarioExaustaoOverride ?? HORARIO_EXAUSTAO_PADRAO}`;
+  if (c.status === "exaustao") return `Exaustão ${c.horarioExaustaoOverride ?? HORARIO_EXAUSTAO_PADRAO}`.trim();
   return horario;
 }
 

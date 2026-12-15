@@ -2,7 +2,8 @@ import { CelulaEscala, RegrasConfig, Tecnico } from "./types";
 
 export type Horario = { entrada: string; saida: string }; // "HH:MM"
 
-export const HORARIO_EXAUSTAO_PADRAO = "05h00 - 09h00";
+/** Exaustão não tem horário padrão: fica em branco até alguém preencher */
+export const HORARIO_EXAUSTAO_PADRAO = "";
 
 /** "08h00 - 17h24" -> { entrada: "08:00", saida: "17:24" } */
 export function parseHorario(h: string | null | undefined): Horario | null {

@@ -344,7 +344,7 @@ export async function gerarPngTecnico(
             ctx.font = `600 11px -apple-system, system-ui, sans-serif`;
             const timeTw = ctx.measureText(horarioExaustao).width;
 
-            const GAP       = 5;  // space between time and badge
+            const GAP       = horarioExaustao ? 5 : 0;  // space between time and badge
             const totalW    = timeTw + GAP + badgeW;
             const startX    = cellX + DAY_COL - totalW - 8;
             const topY      = rowY + 8;
