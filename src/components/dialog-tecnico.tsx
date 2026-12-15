@@ -88,13 +88,13 @@ export function DialogTecnico({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md max-h-[90vh] overflow-y-auto scrollbar-thin">
-        <DialogHeader>
+      <DialogContent className="flex max-h-[90vh] max-w-md flex-col gap-0 p-0">
+        <DialogHeader className="shrink-0 border-b px-6 py-4">
           <DialogTitle className="font-medium">
             {initial ? "Editar técnico" : "Adicionar técnico"}
           </DialogTitle>
         </DialogHeader>
-        <div className="space-y-6 py-2">
+        <div className="min-h-0 flex-1 space-y-6 overflow-y-auto px-6 py-4 scrollbar-thin">
           <div className="space-y-4">
             <div className="space-y-1.5">
               <Label htmlFor="nome">Nome</Label>
@@ -197,7 +197,7 @@ export function DialogTecnico({
             <Switch id="ativo" checked={ativo} onCheckedChange={setAtivo} />
           </div>
         </div>
-        <DialogFooter>
+        <DialogFooter className="shrink-0 border-t px-6 py-4">
           <Button variant="ghost" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
