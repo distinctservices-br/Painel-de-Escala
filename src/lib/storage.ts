@@ -229,7 +229,36 @@ export async function addLoja(nome: string) {
   }
 }
 
-/** Renomeia a loja e atualiza os técnicos que usam o nome antigo */
+/** Troca ou remove uma loja nos dias de todas as escalas salvas */
+async function atualizarLojaNasEscalas(antigo: string, novo: string | null) {
+  const user = await usuarioAtual();
+  if (!user) return;
+  const { data, error } = await supabase
+    .from("escalas_mensais")
+    .select("id, celulas")
+    .eq("user_id", user.id);
+  if (error) throw error;
+  for (const e of data ?? []) {
+    const celulas = { ...(e.celulas as Record<string, unknown>) };
+    let mudou = false;
+    for (const [k, v] of Object.entries(celulas)) {
+      if (k.startsWith("__")) continue;
+      const c = v as CelulaEscala;
+      if (!c?.lojasOverride?.includes(antigo)) continue;
+      const lista = novo
+        ? Array.from(new Set(c.lojasOverride.map((l) => (l === antigo ? novo : l))))
+        : c.lojasOverride.filter((l) => l !== antigo);
+      celulas[k] = { ...c, lojasOverride: lista };
+      mudou = true;
+    }
+    if (mudou) {
+      const { error: err } = await supabase.from("escalas_mensais").update({ celulas }).eq("id", e.id);
+      if (err) throw err;
+    }
+  }
+}
+
+/** Renomeia a loja e atualiza técnicos e escalas que usam o nome antigo */
 export async function renomearLoja(id: string, antigo: string, novo: string, tecnicos: Tecnico[]) {
   const n = novo.trim().slice(0, 60);
   if (!n || n === antigo) return;
@@ -246,9 +275,10 @@ export async function renomearLoja(id: string, antigo: string, novo: string, tec
     for (const [wd, ls] of Object.entries(t.lojasPorDia)) lojasPorDia[Number(wd)] = ls.map(troca);
     await saveTecnico({ ...t, hubs: t.hubs.map(troca), lojasPorDia });
   }
+  await atualizarLojaNasEscalas(antigo, n);
 }
 
-/** Apaga a loja e tira ela de todos os técnicos */
+/** Apaga a loja e tira ela de todos os técnicos e escalas */
 export async function apagarLoja(id: string, nome: string, tecnicos: Tecnico[]) {
   const { error } = await supabase.from("lojas").delete().eq("id", id);
   if (error) throw error;
@@ -259,4 +289,5 @@ export async function apagarLoja(id: string, nome: string, tecnicos: Tecnico[]) 
     for (const [wd, ls] of Object.entries(t.lojasPorDia)) lojasPorDia[Number(wd)] = ls.filter((l) => l !== nome);
     await saveTecnico({ ...t, hubs: t.hubs.filter((h) => h !== nome), lojasPorDia });
   }
+  await atualizarLojaNasEscalas(nome, null);
 }

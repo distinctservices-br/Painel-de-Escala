@@ -10,6 +10,7 @@ export function useLojas() {
   const depois = () => {
     qc.invalidateQueries({ queryKey: ["lojas"] });
     qc.invalidateQueries({ queryKey: ["tecnicos"] });
+    qc.invalidateQueries({ queryKey: ["escala"] });
   };
   const erro = (e: Error) => toast.error(e.message);
 
