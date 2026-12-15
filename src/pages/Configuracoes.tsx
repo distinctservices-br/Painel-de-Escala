@@ -273,6 +273,7 @@ const Configuracoes = () => {
         open={dialogOpen}
         onOpenChange={setDialogOpen}
         initial={editando}
+        lojasConhecidas={tecnicos.flatMap((t) => t.hubs)}
         onSave={(t) => {
           upsert(t);
           toast.success(editando ? "Técnico atualizado" : "Técnico adicionado");

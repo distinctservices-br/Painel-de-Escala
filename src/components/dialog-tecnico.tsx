@@ -31,11 +31,14 @@ export function DialogTecnico({
   onOpenChange,
   initial,
   onSave,
+  lojasConhecidas = [],
 }: {
   open: boolean;
   onOpenChange: (o: boolean) => void;
   initial?: Tecnico | null;
   onSave: (t: Tecnico) => void;
+  /** Lojas já cadastradas em outros técnicos, para sugestão */
+  lojasConhecidas?: string[];
 }) {
   const [nome, setNome] = useState("");
   const [horario, setHorario] = useState("08h00 - 17h24");
@@ -44,6 +47,7 @@ export function DialogTecnico({
   const [hubInput, setHubInput] = useState("");
   const [ativo, setAtivo] = useState(true);
   const [lojasPorDia, setLojasPorDia] = useState<Record<number, string[]>>({});
+  const [confirmando, setConfirmando] = useState<string | null>(null);
 
   useEffect(() => {
     if (open) {
@@ -54,14 +58,31 @@ export function DialogTecnico({
       setAtivo(initial?.ativo ?? true);
       setLojasPorDia(initial?.lojasPorDia ?? {});
       setHubInput("");
+      setConfirmando(null);
     }
   }, [open, initial]);
 
-  const addHub = () => {
-    const v = hubInput.trim();
-    if (v && !hubs.includes(v)) setHubs([...hubs, v]);
+  const addHub = (nomeLoja?: string) => {
+    const v = (nomeLoja ?? hubInput).trim();
+    if (v && !hubs.some((h) => h.toLowerCase() === v.toLowerCase())) setHubs([...hubs, v]);
     setHubInput("");
   };
+
+  // Remove a loja e tira ela de todos os dias da semana
+  const removerHub = (hub: string) => {
+    setHubs(hubs.filter((x) => x !== hub));
+    const novo: Record<number, string[]> = {};
+    for (const [wd, lojas] of Object.entries(lojasPorDia)) novo[Number(wd)] = lojas.filter((l) => l !== hub);
+    setLojasPorDia(novo);
+    setConfirmando(null);
+  };
+
+  const busca = hubInput.trim().toLowerCase();
+  const sugestoes = Array.from(new Set(lojasConhecidas))
+    .filter((l) => !hubs.some((h) => h.toLowerCase() === l.toLowerCase()))
+    .filter((l) => !busca || l.toLowerCase().includes(busca))
+    .sort((a, b) => a.localeCompare(b, "pt-BR"))
+    .slice(0, 12);
 
   const toggleLojaDia = (wd: number, hub: string) => {
     const current = lojasPorDia[wd] ?? [];
@@ -138,19 +159,48 @@ export function DialogTecnico({
               />
               {hubs.length > 0 && (
                 <div className="flex flex-wrap gap-1.5 pt-1">
-                  {hubs.map((h) => (
-                    <Badge key={h} variant="secondary" className="font-normal gap-1">
-                      {h}
+                  {hubs.map((h) =>
+                    confirmando === h ? (
+                      <Badge key={h} variant="destructive" className="gap-2 font-normal">
+                        Remover {h}?
+                        <button type="button" className="font-semibold underline" onClick={() => removerHub(h)}>
+                          Sim
+                        </button>
+                        <button type="button" className="underline opacity-80" onClick={() => setConfirmando(null)}>
+                          Não
+                        </button>
+                      </Badge>
+                    ) : (
+                      <Badge key={h} variant="secondary" className="font-normal gap-1">
+                        {h}
+                        <button
+                          type="button"
+                          onClick={() => setConfirmando(h)}
+                          aria-label={`Remover ${h}`}
+                          className="ml-0.5 opacity-60 hover:opacity-100"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </Badge>
+                    )
+                  )}
+                </div>
+              )}
+              {sugestoes.length > 0 && (
+                <div className="space-y-1 pt-1">
+                  <span className="text-[11px] text-muted-foreground">Lojas já cadastradas (clique para adicionar):</span>
+                  <div className="flex flex-wrap gap-1">
+                    {sugestoes.map((l) => (
                       <button
+                        key={l}
                         type="button"
-                        onClick={() => setHubs(hubs.filter((x) => x !== h))}
-                        aria-label={`Remover ${h}`}
-                        className="ml-0.5 opacity-60 hover:opacity-100"
+                        onClick={() => addHub(l)}
+                        className="rounded border border-dashed border-border px-2 py-0.5 text-[11px] text-muted-foreground hover:border-primary hover:text-foreground"
                       >
-                        <X className="h-3 w-3" />
+                        + {l}
                       </button>
-                    </Badge>
-                  ))}
+                    ))}
+                  </div>
                 </div>
               )}
             </div>
