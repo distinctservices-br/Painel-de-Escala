@@ -11,7 +11,7 @@ function getWd(ano: number, mes: number, dia: number): number {
 const NOMES_DIAS = ["Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado", "Domingo"];
 
 // ── Color palette (dark theme matching the app) ─────────────────────────────
-const C = {
+const ESCURO = {
   // Backgrounds
   pageBg:       "#09090b",   // zinc-950 — page background
   headerBg:     "#18181b",   // zinc-900 — top header strip
@@ -53,6 +53,49 @@ const C = {
   sunHeaderTxt: "#dc2626",   // red-600
 };
 
+// Tema claro com contraste alto (bom para imprimir)
+const CLARO: typeof ESCURO = {
+  pageBg:       "#ffffff",
+  headerBg:     "#ffffff",
+  cellBg:       "#ffffff",
+  cellBgAlt:    "#ffffff",
+  weekendBg:    "#f4f4f5",
+  outOfMonthBg: "#e4e4e7",
+
+  folgaBg:      "#fee2e2",
+  plantaoBg:    "#fef3c7",
+  exaustBg:     "#dbeafe",
+
+  folgaTxt:     "#991b1b",
+  plantaoTxt:   "#92400e",
+  exaustTxt:    "#1e40af",
+
+  folgaBorder:  "#b91c1c",
+  plantaoBorder:"#b45309",
+  exaustBorder: "#1d4ed8",
+
+  txtPrimary:   "#09090b",
+  txtSecondary: "#27272a",
+  txtFaint:     "#3f3f46",
+
+  gridLine:     "#a1a1aa",
+  headerLine:   "#52525b",
+  colHeaderBg:  "#e4e4e7",
+  colHeaderTxt: "#18181b",
+
+  satHeaderBg:  "#fde68a",
+  sunHeaderBg:  "#fecaca",
+  satHeaderTxt: "#78350f",
+  sunHeaderTxt: "#7f1d1d",
+};
+
+let C = ESCURO;
+
+/** Tema atual da tela (classe "dark" no <html>) */
+export function temaAtual(): "claro" | "escuro" {
+  return typeof document !== "undefined" && document.documentElement.classList.contains("dark") ? "escuro" : "claro";
+}
+
 // ── Layout constants ─────────────────────────────────────────────────────────
 const SCALE    = 2;        // retina multiplier
 const W        = 1240;     // canvas logical width
@@ -67,8 +110,10 @@ export async function gerarPngTecnico(
   nomeMes: string,
   ano: number,
   logoDataUrl?: string,     // optional base64 logo image
-  regras: RegrasConfig = REGRAS_PADRAO
+  regras: RegrasConfig = REGRAS_PADRAO,
+  tema: "claro" | "escuro" = temaAtual()
 ): Promise<void> {
+  C = tema === "escuro" ? ESCURO : CLARO;
   const ndays  = new Date(ano, escala.mes, 0).getDate();
   const firstWd = getWd(ano, escala.mes, 1); // weekday of day 1 (0=Mon)
 
