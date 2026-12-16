@@ -1,0 +1,6 @@
+-- Histórico automático (aplicado em 15/12/2026)
+-- private.historico guarda uma versão de escalas, técnicos, regras e lojas.
+-- Edições seguidas atualizam a mesma versão; depois de 5 min parado, a próxima
+-- mudança abre uma versão nova. Exclusões também ficam salvas. Guarda 180 dias.
+-- Funções do app: public.versoes_escala(ano, mes) e public.restaurar_escala(id),
+-- só para o próprio usuário autorizado.

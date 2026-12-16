@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CalendarOff, Download, Loader2, LogOut, Settings, Shuffle, Sparkles, Trash2 } from "lucide-react";
+import { CalendarOff, Download, History, Loader2, LogOut, Settings, Shuffle, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -22,6 +22,7 @@ import { PainelTecnico } from "@/components/painel-tecnico";
 import { BannerAlertas } from "@/components/banner-alertas";
 import { DialogGerar } from "@/components/dialog-gerar";
 import { DialogExportar } from "@/components/dialog-exportar";
+import { DialogHistorico } from "@/components/dialog-historico";
 import { useEscala } from "@/hooks/use-escala";
 import { useTecnicos } from "@/hooks/use-tecnicos";
 import { useRegras } from "@/hooks/use-regras";
@@ -52,6 +53,7 @@ const Index = () => {
   const [dialogExportarOpen, setDialogExportarOpen] = useState(false);
   const [dialogLimparOpen, setDialogLimparOpen] = useState(false);
   const [dialogOutraOpen, setDialogOutraOpen] = useState(false);
+  const [dialogHistoricoOpen, setDialogHistoricoOpen] = useState(false);
   const [tecSelecionado, setTecSelecionado] = useState<string | null>(null);
   const [gerando, setGerando] = useState(false);
 
@@ -198,6 +200,9 @@ const Index = () => {
               </Button>
             </>
           )}
+          <Button variant="ghost" size="icon" onClick={() => setDialogHistoricoOpen(true)} aria-label="Histórico de versões" title="Histórico de versões">
+            <History className="h-4 w-4" />
+          </Button>
           <Button onClick={() => setDialogGerarOpen(true)} className="gap-2" disabled={isLoading || gerando || antesDa5x2 || semTecnicos}>
             {gerando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
             {escala ? "Gerar de novo" : "Gerar escala"}
@@ -274,6 +279,8 @@ const Index = () => {
         anoAtual={ano}
         mesAtual={mes}
       />
+
+      <DialogHistorico open={dialogHistoricoOpen} onOpenChange={setDialogHistoricoOpen} ano={ano} mes={mes} />
 
       <AlertDialog open={dialogOutraOpen} onOpenChange={setDialogOutraOpen}>
         <AlertDialogContent>

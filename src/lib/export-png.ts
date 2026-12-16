@@ -78,8 +78,8 @@ const CLARO: typeof ESCURO = {
   txtSecondary: "#27272a",
   txtFaint:     "#3f3f46",
 
-  gridLine:     "#a1a1aa",
-  headerLine:   "#52525b",
+  gridLine:     "#52525b",
+  headerLine:   "#18181b",
   colHeaderBg:  "#e4e4e7",
   colHeaderTxt: "#18181b",
 
@@ -97,7 +97,12 @@ export function temaAtual(): "claro" | "escuro" {
 }
 
 // ── Layout constants ─────────────────────────────────────────────────────────
-const SCALE    = 2;        // retina multiplier
+const SCALE    = 3;        // resolução alta para impressão
+
+// Folha A4 deitada a 300 dpi, com margem de 10 mm em todos os lados
+const A4_W = 3508;
+const A4_H = 2480;
+const MARGEM = 118;
 const W        = 1240;     // canvas logical width
 const COL_HDR  = 38;       // height of day-name header row
 const TOP_HDR  = 64;       // height of title + logo header
@@ -201,7 +206,7 @@ export async function gerarPngTecnico(
     // Right border
     if (wd < 6) {
       ctx.strokeStyle = C.gridLine;
-      ctx.lineWidth = 0.5;
+      ctx.lineWidth = 0.9;
       ctx.beginPath();
       ctx.moveTo(x + DAY_COL, colHdrY);
       ctx.lineTo(x + DAY_COL, colHdrY + COL_HDR);
@@ -381,7 +386,7 @@ export async function gerarPngTecnico(
 
       // Cell borders
       ctx.strokeStyle = C.gridLine;
-      ctx.lineWidth = 0.5;
+      ctx.lineWidth = 0.9;
       // Right border
       if (wd < 6) {
         ctx.beginPath();
@@ -415,8 +420,22 @@ export async function gerarPngTecnico(
 
   // ── Download ───────────────────────────────────────────────────────────────
   const link = document.createElement("a");
+  // Coloca o calendário centralizado numa folha A4, sem distorcer
+  const folha = document.createElement("canvas");
+  folha.width = A4_W;
+  folha.height = A4_H;
+  const fctx = folha.getContext("2d")!;
+  fctx.fillStyle = C.pageBg;
+  fctx.fillRect(0, 0, A4_W, A4_H);
+  const fator = Math.min((A4_W - 2 * MARGEM) / canvas.width, (A4_H - 2 * MARGEM) / canvas.height);
+  const dw = canvas.width * fator;
+  const dh = canvas.height * fator;
+  fctx.imageSmoothingEnabled = true;
+  fctx.imageSmoothingQuality = "high";
+  fctx.drawImage(canvas, (A4_W - dw) / 2, (A4_H - dh) / 2, dw, dh);
+
   link.download = `Escala_${tec.nome}_${nomeMes}_${ano}.png`;
-  link.href = canvas.toDataURL("image/png");
+  link.href = folha.toDataURL("image/png");
   link.click();
 }
 
