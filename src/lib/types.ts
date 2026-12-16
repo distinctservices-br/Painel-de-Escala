@@ -67,7 +67,7 @@ export const REGRAS_PADRAO: RegrasConfig = {
   minTrabalhandoFimSemana: 2,
   minTrabalhandoDiaUtil: 6,
   minFdsCompletoFolga: 1,
-  maxDiasConsecutivos: 5,
+  maxDiasConsecutivos: 6,
   turnoFdsA: "08h00 - 17h24",
   turnoFdsB: "11h00 - 20h24",
 };

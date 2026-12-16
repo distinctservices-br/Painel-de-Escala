@@ -231,9 +231,10 @@ const Configuracoes = () => {
               <div className="space-y-4">
                 <Numero
                   label="Máximo de dias seguidos trabalhando"
+                  ajuda="Pela lei (OJ 410 do TST), a folga deve vir no máximo depois de 6 dias seguidos, mesmo atravessando semanas."
                   value={regras.maxDiasConsecutivos}
                   min={5}
-                  max={12}
+                  max={6}
                   onChange={(v) => setRegras({ ...regras, maxDiasConsecutivos: v })}
                 />
                 <Numero

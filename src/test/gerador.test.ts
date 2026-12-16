@@ -52,7 +52,7 @@ describe("gerador 5x2", () => {
         const trab = tecnicos.filter((t) => escala.celulas[`${t.id}:${d}`]?.status !== "folga").length;
         if (wd < 5) expect(trab).toBeGreaterThanOrEqual(6);
       }
-      for (const t of tecnicos) expect(maiorSequencia(escala, t.id)).toBeLessThanOrEqual(5);
+      for (const t of tecnicos) expect(maiorSequencia(escala, t.id)).toBeLessThanOrEqual(6);
       if (mes === 12) expect(escala.celulas["ygor:13"]).toBeUndefined();
       // 2 folgas em cada semana completa e nunca 3 seguidas
       expect(issues.filter((i) => i.tipo === "folgas-seguidas")).toEqual([]);

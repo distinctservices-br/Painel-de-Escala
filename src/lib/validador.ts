@@ -185,7 +185,7 @@ export function validarEscala(
       issues.push({
         tipo: "sequencia",
         severidade: "erro",
-        mensagem: `${tec.nome}: ${seq} dias seguidos trabalhando (máximo ${regras.maxDiasConsecutivos})`,
+        mensagem: `${tec.nome}: ${seq} dias seguidos trabalhando (a lei permite até ${regras.maxDiasConsecutivos}; precisa folgar antes)`,
         tecnicoRelacionado: tec.id,
       });
     }
