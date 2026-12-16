@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Download, Loader2 } from "lucide-react";
 import { Tecnico, EscalaMensal, RegrasConfig } from "@/lib/types";
 import { exportarExcel } from "@/lib/export-excel";
-import { gerarPngTecnico } from "@/lib/export-png";
+import { temaAtual, gerarPngTecnico } from "@/lib/export-png";
 import { getEscala } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -103,9 +103,10 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
         // Uma imagem por técnico, em sequência
         const selecionados = tecsAtivos.filter(t => tecsSelecionados.includes(t.id));
         const logoUrl = await carregarLogo();
+        const proxima = await getEscala(mes === 12 ? ano + 1 : ano, mes === 12 ? 1 : mes + 1);
         for (let i = 0; i < selecionados.length; i++) {
           setProgresso({ atual: i + 1, total: selecionados.length });
-          await gerarPngTecnico(escala, selecionados[i], nomeMes, ano, logoUrl, regras);
+          await gerarPngTecnico(escala, selecionados[i], nomeMes, ano, logoUrl, regras, temaAtual(), proxima);
           // pausa curta para o navegador aceitar vários downloads
           if (i < selecionados.length - 1) await new Promise(r => setTimeout(r, 700));
         }

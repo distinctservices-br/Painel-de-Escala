@@ -112,6 +112,15 @@
     border-radius: 9999px;
   }
   .scrollbar-thin::-webkit-scrollbar-track { background: transparent; }
+  /* Barra de rolagem laranja embaixo do calendário */
+  .scroll-laranja {
+    scrollbar-color: rgb(249 115 22) hsl(var(--secondary));
+    scrollbar-width: auto;
+  }
+  .scroll-laranja::-webkit-scrollbar { height: 12px; }
+  .scroll-laranja::-webkit-scrollbar-track { background: hsl(var(--secondary)); }
+  .scroll-laranja::-webkit-scrollbar-thumb { background: rgb(249 115 22); border-radius: 9999px; }
+  .scroll-laranja::-webkit-scrollbar-thumb:hover { background: rgb(234 88 12); }
   .bg-hachura {
     background-image: repeating-linear-gradient(135deg, hsl(var(--border)) 0 1px, transparent 1px 7px);
   }

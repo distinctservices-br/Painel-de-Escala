@@ -111,24 +111,30 @@ export async function gerarPngTecnico(
   ano: number,
   logoDataUrl?: string,     // optional base64 logo image
   regras: RegrasConfig = REGRAS_PADRAO,
-  tema: "claro" | "escuro" = temaAtual()
+  tema: "claro" | "escuro" = temaAtual(),
+  escalaProxima: EscalaMensal | null = null
 ): Promise<void> {
   C = tema === "escuro" ? ESCURO : CLARO;
   const ndays  = new Date(ano, escala.mes, 0).getDate();
   const firstWd = getWd(ano, escala.mes, 1); // weekday of day 1 (0=Mon)
 
   // Build weeks array: each week = 7 slots (null = out-of-month filler)
-  type Slot = { dia: number; inMonth: boolean } | null;
+  type Slot = { dia: number; inMonth: boolean; fonte: EscalaMensal; prox?: boolean } | null;
+  const proxAno = escala.mes === 12 ? escala.ano + 1 : escala.ano;
+  const proxMes = escala.mes === 12 ? 1 : escala.mes + 1;
+  const fonteProx: EscalaMensal = escalaProxima ?? { ano: proxAno, mes: proxMes, celulas: {} };
   const weeks: Slot[][] = [];
   let week: Slot[] = Array(firstWd).fill(null);
 
   for (let d = 1; d <= ndays; d++) {
-    week.push({ dia: d, inMonth: true });
+    week.push({ dia: d, inMonth: true, fonte: escala });
     if (week.length === 7) { weeks.push(week); week = []; }
   }
   // Fill last week
+  // A última semana vai até domingo, com os dias do mês seguinte
   if (week.length > 0) {
-    while (week.length < 7) week.push(null);
+    let d = 1;
+    while (week.length < 7) week.push({ dia: d++, inMonth: true, fonte: fonteProx, prox: true });
     weeks.push(week);
   }
 
@@ -228,13 +234,14 @@ export async function gerarPngTecnico(
       const slot = week[wd];
       const cellX = wd * DAY_COL;
 
-      if (slot && slot.inMonth && !escala.celulas[`${tec.id}:${slot.dia}`]) {
+      const rotulo = slot ? (slot.prox ? `${String(slot.dia).padStart(2, "0")}/${String(slot.fonte.mes).padStart(2, "0")}` : String(slot.dia).padStart(2, "0")) : "";
+      if (slot && slot.inMonth && !slot.fonte.celulas[`${tec.id}:${slot.dia}`]) {
         // Dia sem escala (antes do início da 5x2)
         ctx.fillStyle = C.outOfMonthBg;
         ctx.fillRect(cellX, rowY, DAY_COL, CELL_H);
         ctx.fillStyle = C.txtFaint;
         ctx.font = `700 16px -apple-system, system-ui, sans-serif`;
-        ctx.fillText(String(slot.dia).padStart(2, "0"), cellX + 10, rowY + 24);
+        ctx.fillText(rotulo, cellX + 10, rowY + 24);
       } else if (!slot || !slot.inMonth) {
         // Out-of-month filler
         ctx.fillStyle = C.outOfMonthBg;
@@ -244,9 +251,9 @@ export async function gerarPngTecnico(
         const isSat = wd === 5;
         const isSun = wd === 6;
         const celulaKey = `${tec.id}:${dia}`;
-        const celula = escala.celulas[celulaKey];
+        const celula = slot.fonte.celulas[celulaKey];
         const status  = celula?.status ?? "trabalho";
-        const lojas   = getLojasParaDia(tec, dia, ano, escala.mes, celula);
+        const lojas   = getLojasParaDia(tec, dia, slot.fonte.ano, slot.fonte.mes, celula);
 
         // Effective regular schedule (per-day override or technician default)
         const horarioEfetivo = horarioDaCelula(tec, celula, regras);
@@ -278,7 +285,7 @@ export async function gerarPngTecnico(
 
         ctx.fillStyle = dayColor;
         ctx.font = `700 21px -apple-system, system-ui, sans-serif`;
-        ctx.fillText(String(dia).padStart(2, "0"), cx, cy + 17);
+        ctx.fillText(rotulo, cx, cy + 17);
 
         if (status === "folga") {
           // FOLGA — centered badge + text

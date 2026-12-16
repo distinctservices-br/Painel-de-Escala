@@ -42,6 +42,10 @@ const Index = () => {
 
   const { tecnicos, isLoading: loadingTecs } = useTecnicos();
   const { escala, substituirEscala, atualizarCelula, limpar, salvando, isLoading: loadingEscala } = useEscala(ano, mes);
+  // Mês seguinte: os dias que fecham a última semana aparecem e são editados aqui também
+  const anoProx = mes === 12 ? ano + 1 : ano;
+  const mesProx = mes === 12 ? 1 : mes + 1;
+  const proxima = useEscala(anoProx, mesProx);
   const { regras, isLoading: loadingRegras } = useRegras();
 
   const [dialogGerarOpen, setDialogGerarOpen] = useState(false);
@@ -91,17 +95,33 @@ const Index = () => {
     try {
       const anterior = escala;
       const escalaAnterior = await getEscalaAnterior(ano, mes);
-      const { escala: nova, temViolacao } = gerarEscala({
+      const escalaProxima = (await getEscala(anoProx, mesProx)) ?? null;
+      const { escala: nova, temViolacao, celulasProximo } = gerarEscala({
         ano,
         mes,
         tecnicos,
         regras,
         escalaAnterior,
         escalaAtual: escala,
+        escalaProxima,
         seed: escala ? Math.floor(Math.random() * 1e6) + 2 : 1,
       });
       substituirEscala(nova);
-      const desfazer = anterior ? { label: "Desfazer", onClick: () => substituirEscala(anterior) } : undefined;
+      // Dias do mês seguinte que fecham a semana (só os que ainda não existiam)
+      const novosProx = Object.keys(celulasProximo).length > 0;
+      if (novosProx) {
+        const base = escalaProxima ?? { ano: anoProx, mes: mesProx, celulas: {} };
+        proxima.substituirEscala({ ...base, celulas: { ...base.celulas, ...celulasProximo } });
+      }
+      const desfazer = anterior
+        ? {
+            label: "Desfazer",
+            onClick: () => {
+              substituirEscala(anterior);
+              if (novosProx) proxima.substituirEscala(escalaProxima ?? { ano: anoProx, mes: mesProx, celulas: {} });
+            },
+          }
+        : undefined;
       if (temViolacao) {
         toast.warning("Escala gerada, mas com regras não cumpridas", {
           description: "Veja os pontos em vermelho e ajuste as regras ou edite os dias.",
@@ -217,6 +237,8 @@ const Index = () => {
               issues={issues}
               onSelecionarTecnico={setTecSelecionado}
               onCelulaChange={atualizarCelula}
+              escalaProxima={proxima.escala}
+              onCelulaProximaChange={proxima.atualizarCelula}
             />
             <Legenda turnoA={entradaCurta(regras.turnoFdsA)} turnoB={entradaCurta(regras.turnoFdsB)} />
           </>

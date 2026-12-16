@@ -37,9 +37,13 @@ function imprimir(e: EscalaMensal) {
 describe("gerador 5x2", () => {
   it.each([1, 2, 3, 4, 5])("seed %i: gera dezembro (desde 14/12) até março sem erros", (seed) => {
     let anterior: EscalaMensal | null = null;
+    let base: Record<string, import("@/lib/types").CelulaEscala> = {};
     for (const [ano, mes] of [[2026, 12], [2027, 1], [2027, 2], [2027, 3]] as const) {
       const t0 = Date.now();
-      const { escala, temViolacao } = gerarEscala({ ano, mes, tecnicos, regras: REGRAS_PADRAO, escalaAnterior: anterior, seed });
+      const atual: EscalaMensal | null = Object.keys(base).length ? { ano, mes, celulas: base } : null;
+      const { escala, temViolacao, celulasProximo } = gerarEscala({ ano, mes, tecnicos, regras: REGRAS_PADRAO, escalaAnterior: anterior, escalaAtual: atual, seed });
+      // dias que vieram da semana do mês anterior continuam iguais
+      for (const [k, c] of Object.entries(base)) expect(escala.celulas[k]?.status, k).toBe(c.status);
       const ms = Date.now() - t0;
       const issues = validarEscala(escala, tecnicos, REGRAS_PADRAO);
       if (seed === 1) console.log(`\n${mes}/${ano} (${ms}ms)\n` + imprimir(escala));
@@ -69,6 +73,7 @@ describe("gerador 5x2", () => {
         }
       }
       anterior = escala;
+      base = celulasProximo;
     }
   });
 });

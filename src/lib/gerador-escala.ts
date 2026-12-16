@@ -30,6 +30,8 @@ export type EntradaGeracao = {
   regras: RegrasConfig;
   escalaAnterior?: EscalaMensal | null;
   escalaAtual?: EscalaMensal | null;
+  /** Escala do mês seguinte (dias da última semana que caem nele) */
+  escalaProxima?: EscalaMensal | null;
   seed?: number;
 };
 
@@ -37,6 +39,8 @@ export type ResultadoGeracao = {
   escala: EscalaMensal;
   /** true se alguma regra obrigatória não pôde ser cumprida */
   temViolacao: boolean;
+  /** Dias da última semana que caem no mês seguinte e ainda não existiam lá */
+  celulasProximo: Record<string, CelulaEscala>;
 };
 
 function rng(seed: number) {
@@ -62,6 +66,7 @@ export function gerarEscala({
   regras,
   escalaAnterior,
   escalaAtual,
+  escalaProxima,
   seed = 1,
 }: EntradaGeracao): ResultadoGeracao {
   const tecs = tecnicos.filter((t) => t.ativo);
@@ -93,19 +98,30 @@ export function gerarEscala({
   // Dia já definido (mês anterior ou antes do início neste mês)
   const statusSalvo = (tecId: string, data: Date): Fixo => {
     const noMes = data.getMonth() === mes - 1 && data.getFullYear() === ano;
-    const fonte = noMes
-      ? escalaAtual
-      : escalaAnterior && escalaAnterior.mes === data.getMonth() + 1 && escalaAnterior.ano === data.getFullYear()
-        ? escalaAnterior
-        : null;
+    const mesmo = (e?: EscalaMensal | null) => !!e && e.mes === data.getMonth() + 1 && e.ano === data.getFullYear();
+    const fonte = noMes ? escalaAtual : mesmo(escalaAnterior) ? escalaAnterior : mesmo(escalaProxima) ? escalaProxima : null;
     const c = fonte?.celulas[`${tecId}:${data.getDate()}`];
     if (!c) return null;
     return c.status === "folga" ? "F" : "W";
   };
 
+  // Dias que já existem e devem ser mantidos:
+  // - primeira semana do mês quando ela começou no mês anterior (já calculada lá)
+  // - dias do mês seguinte na última semana, se já existirem
+  const mantido = (tecId: string, i: number): boolean => {
+    const d = addDias(segunda0, i);
+    const noMes = d.getMonth() === mes - 1 && d.getFullYear() === ano;
+    if (noMes) return i < 7 && wdIni > 0 && primeiro === 1 && !!escalaAtual?.celulas[`${tecId}:${d.getDate()}`];
+    return d > ultimo && statusSalvo(tecId, d) !== null;
+  };
+
   // Dias da primeira semana que caem antes do início ficam como estão
   const fixo: Fixo[][] = tecs.map((t) =>
-    dias.map((d, i) => (d.conta ? null : statusSalvo(t.id, addDias(segunda0, i)) ?? "W"))
+    dias.map((d, i) => {
+      if (!d.conta) return statusSalvo(t.id, addDias(segunda0, i)) ?? "W";
+      if (mantido(t.id, i)) return statusSalvo(t.id, addDias(segunda0, i));
+      return null;
+    })
   );
 
   // Sequências logo antes da primeira segunda-feira
@@ -255,35 +271,45 @@ export function gerarEscala({
   const contB: Record<string, number> = {};
   tecs.forEach((t) => (contB[t.id] = 0));
 
+  const celulasProximo: Record<string, CelulaEscala> = {};
+
   for (let i = 0; i < D; i++) {
     const d = dias[i];
-    if (!d.conta || d.diaMes === null) continue;
-    const dia = d.diaMes;
+    if (!d.conta) continue;
+    const proximoMes = d.diaMes === null;
+    const dia = proximoMes ? addDias(segunda0, i).getDate() : d.diaMes!;
+    const destino = proximoMes ? celulasProximo : celulas;
     const noFds: Tecnico[] = [];
     tecs.forEach((t, ti) => {
       const key = `${t.id}:${dia}`;
-      const anterior = escalaAtual?.celulas[key];
+      if (mantido(t.id, i)) {
+        // já existia: mantém como está
+        if (!proximoMes && escalaAtual?.celulas[key]) celulas[key] = escalaAtual.celulas[key];
+        return;
+      }
+      const anterior = proximoMes ? escalaProxima?.celulas[key] : escalaAtual?.celulas[key];
       const cel: CelulaEscala = { status: folga[ti][i] ? "folga" : d.wd >= 5 ? "plantao" : "trabalho" };
       if (anterior?.lojasOverride) cel.lojasOverride = anterior.lojasOverride;
       if (anterior?.observacao && anterior.observacao !== "Folga de ajuste") cel.observacao = anterior.observacao;
-      celulas[key] = cel;
+      destino[key] = cel;
       if (!folga[ti][i] && d.wd >= 5) noFds.push(t);
     });
 
     // Turnos: metade (para baixo) no turno B; no domingo tenta manter o do sábado
     if (noFds.length > 0) {
       const ontem = d.wd === 6 && dia > 1 ? dia - 1 : null;
+      const celulasOntem = destino;
       const nB = Math.floor(noFds.length / 2);
       noFds
         .map((t) => {
-          const prev = ontem ? celulas[`${t.id}:${ontem}`]?.turno : undefined;
+          const prev = ontem ? celulasOntem[`${t.id}:${ontem}`]?.turno : undefined;
           const pref = prev === "B" ? -100 : prev === "A" ? 100 : 0;
           return { t, k: pref + contB[t.id] + rand() * 0.5 };
         })
         .sort((a, b) => a.k - b.k)
         .forEach(({ t }, idx) => {
           const turno: TurnoFds = idx < nB ? "B" : "A";
-          celulas[`${t.id}:${dia}`].turno = turno;
+          destino[`${t.id}:${dia}`].turno = turno;
           if (turno === "B") contB[t.id]++;
         });
     }
@@ -301,5 +327,6 @@ export function gerarEscala({
   return {
     escala: { ano, mes, celulas, meta: { streakEntrada, seed, versao: 4 } },
     temViolacao: melhorCusto.duro > 0,
+    celulasProximo,
   };
 }

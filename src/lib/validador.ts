@@ -38,7 +38,8 @@ export function maiorSequencia(escala: EscalaMensal, tecId: string, primeiro = 1
   let seq = escala.meta?.streakEntrada?.[tecId] ?? 0;
   let max = seq;
   for (let d = inicio; d <= nd; d++) {
-    if (ehFolga(escala, tecId, d)) seq = 0;
+    // dia ainda não gerado: não conta
+    if (!escala.celulas[`${tecId}:${d}`] || ehFolga(escala, tecId, d)) seq = 0;
     else if (++seq > max) max = seq;
   }
   return max;
@@ -131,8 +132,12 @@ export function validarEscala(
       if (fim < primeiro) continue;
       const completa = weekdayMon0(escala.ano, escala.mes, ini) === 0 && weekdayMon0(escala.ano, escala.mes, fim) === 6 && ini >= primeiro;
       let n = 0;
-      for (let d = ini; d <= fim; d++) if (ehFolga(escala, tec.id, d)) n++;
-      if ((completa && n !== 2) || n > 2) {
+      let faltando = false;
+      for (let d = ini; d <= fim; d++) {
+        if (!escala.celulas[`${tec.id}:${d}`]) faltando = true;
+        if (ehFolga(escala, tec.id, d)) n++;
+      }
+      if ((completa && !faltando && n !== 2) || n > 2) {
         issues.push({
           tipo: "folgas-semana",
           severidade: "erro",

@@ -23,11 +23,13 @@ type Props = {
   regras: RegrasConfig;
   antesDoInicio: boolean;
   inicioSemana?: boolean;
+  /** Dia do mês seguinte (coluna de largura fixa, fora da área visível) */
+  extra?: boolean;
   isProblema?: boolean;
   onChange: (tecId: string, dia: number, patch: Partial<CelulaEscala>) => void;
 };
 
-function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoInicio, inicioSemana, isProblema, onChange }: Props) {
+function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoInicio, inicioSemana, extra, isProblema, onChange }: Props) {
   const [open, setOpen] = useState(false);
   // Ao fechar (X ou clique fora), aplica o que ficou pendente no editor
   const pendente = useRef<(() => void) | null>(null);
@@ -81,7 +83,9 @@ function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoI
           onClick={() => setOpen(true)}
           aria-label={`${tecnico.nome}, dia ${dia}`}
           className={cn(
-            "relative flex h-[60px] min-w-[42px] flex-1 basis-0 flex-col overflow-hidden items-center justify-center gap-0.5 border-b border-r border-border outline-none transition-colors",
+            "relative flex h-[60px] flex-col overflow-hidden",
+            extra ? "w-[64px] flex-none" : "min-w-[42px] flex-1 basis-0",
+            " items-center justify-center gap-0.5 border-b border-r border-border outline-none transition-colors",
             inicioSemana && "shadow-[inset_2px_0_0_hsl(var(--foreground)/0.85)]",
             "after:pointer-events-none after:absolute after:inset-0 group-hover:after:bg-foreground/[0.04]",
             "hover:brightness-95 dark:hover:brightness-125 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",

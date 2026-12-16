@@ -41,8 +41,8 @@ export function useEscala(ano: number, mes: number) {
 
   const atualizarCelula = useCallback(
     (tecId: string, dia: number, patch: Partial<CelulaEscala>) => {
-      const atual = queryClient.getQueryData<EscalaMensal>(["escala", ano, mes]);
-      if (!atual) return;
+      // Se o mês ainda não tem escala (ex.: dias do mês seguinte), cria uma vazia
+      const atual = queryClient.getQueryData<EscalaMensal | null>(["escala", ano, mes]) ?? { ano, mes, celulas: {} };
       const k = `${tecId}:${dia}`;
       const base = atual.celulas[k] ?? { status: "trabalho" as const };
       persistir({ ...atual, celulas: { ...atual.celulas, [k]: { ...base, ...patch } } });
