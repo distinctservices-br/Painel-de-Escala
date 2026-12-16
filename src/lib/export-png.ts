@@ -432,7 +432,19 @@ export async function gerarPngTecnico(
   const dh = canvas.height * fator;
   fctx.imageSmoothingEnabled = true;
   fctx.imageSmoothingQuality = "high";
-  fctx.drawImage(canvas, (A4_W - dw) / 2, (A4_H - dh) / 2, dw, dh);
+  const ix = (A4_W - dw) / 2;
+  const iy = (A4_H - dh) / 2;
+  const raio = 28;
+  // Recorta com cantos arredondados e contorna a área da escala
+  fctx.save();
+  roundRect(fctx, ix, iy, dw, dh, raio);
+  fctx.clip();
+  fctx.drawImage(canvas, ix, iy, dw, dh);
+  fctx.restore();
+  roundRect(fctx, ix, iy, dw, dh, raio);
+  fctx.strokeStyle = C.headerLine;
+  fctx.lineWidth = 4;
+  fctx.stroke();
 
   link.download = `Escala_${tec.nome}_${nomeMes}_${ano}.png`;
   link.href = folha.toDataURL("image/png");
