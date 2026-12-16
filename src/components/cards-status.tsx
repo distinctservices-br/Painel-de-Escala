@@ -45,7 +45,7 @@ export function CardsStatus({
   const primeiro = primeiroDia5x2(escala.ano, escala.mes, regras.dataInicio5x2) ?? 1;
 
   const falhasCobertura = issues.filter((i) => i.tipo === "cobertura-fds" || i.tipo === "turno-fds");
-  const falhas5x2 = issues.filter((i) => i.tipo === "sequencia");
+  const falhas5x2 = issues.filter((i) => i.tipo === "sequencia" || i.tipo === "folgas-semana");
   const tecs5x2ComErro = new Set(falhas5x2.map((i) => i.tecnicoRelacionado));
 
   const comFds = ativos.filter((t) => t.trabalhaFds);
@@ -75,7 +75,7 @@ export function CardsStatus({
         icone={<CalendarCheck2 className="h-4 w-4" />}
         ok={tecs5x2ComErro.size === 0}
         valor={tecs5x2ComErro.size === 0 ? "Todos certos" : `${tecs5x2ComErro.size} com problema`}
-        detalhe={`5 dias de trabalho e 2 de folga, máximo ${regras.maxDiasConsecutivos} seguidos`}
+        detalhe={`2 folgas por semana (seg a dom), máximo ${regras.maxDiasConsecutivos} dias seguidos`}
       />
       <Card
         titulo="Fim de semana completo de folga"

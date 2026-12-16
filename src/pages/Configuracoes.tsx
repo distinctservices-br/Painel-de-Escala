@@ -227,7 +227,7 @@ const Configuracoes = () => {
               </div>
             </Secao>
 
-            <Secao titulo="Folgas" texto="Todos são 5x2: trabalham 5 dias e folgam 2 seguidos. O ciclo de cada técnico continua de um mês para o outro, sem quebrar na virada.">
+            <Secao titulo="Folgas" texto="Todos são 5x2: 2 folgas por semana, de segunda a domingo, seguidas ou separadas. O sistema evita 3 folgas seguidas (ex.: sábado, domingo e segunda).">
               <div className="space-y-4">
                 <Numero
                   label="Máximo de dias seguidos trabalhando"

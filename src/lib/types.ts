@@ -63,7 +63,7 @@ export type RegrasConfig = {
 };
 
 export const REGRAS_PADRAO: RegrasConfig = {
-  dataInicio5x2: "2026-12-16",
+  dataInicio5x2: "2026-12-14",
   minTrabalhandoFimSemana: 2,
   minTrabalhandoDiaUtil: 6,
   minFdsCompletoFolga: 1,

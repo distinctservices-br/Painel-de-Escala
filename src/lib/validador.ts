@@ -9,6 +9,7 @@ export type TipoProblema =
   | "cobertura-dia-util"
   | "folgas-semana"
   | "folgas-separadas"
+  | "folgas-seguidas"
   | "sequencia"
   | "fds-completo"
   | "so-dia-util";
@@ -121,27 +122,39 @@ export function validarEscala(
   }
 
   for (const tec of ativos) {
-    // Blocos de folga: o normal são 2 dias seguidos
+    // Semana de segunda a domingo: exatamente 2 folgas (seguidas ou não)
+    for (let seg = 1; seg <= nd; seg++) {
+      if (weekdayMon0(escala.ano, escala.mes, seg) !== 0 && seg !== 1) continue;
+      const ini = seg;
+      let fim = seg;
+      while (fim + 1 <= nd && weekdayMon0(escala.ano, escala.mes, fim + 1) !== 0) fim++;
+      if (fim < primeiro) continue;
+      const completa = weekdayMon0(escala.ano, escala.mes, ini) === 0 && weekdayMon0(escala.ano, escala.mes, fim) === 6 && ini >= primeiro;
+      let n = 0;
+      for (let d = ini; d <= fim; d++) if (ehFolga(escala, tec.id, d)) n++;
+      if ((completa && n !== 2) || n > 2) {
+        issues.push({
+          tipo: "folgas-semana",
+          severidade: "erro",
+          mensagem: `${tec.nome}: ${n} folga(s) na semana de ${ini} a ${fim} (o certo são 2)`,
+          tecnicoRelacionado: tec.id,
+          diaRelacionado: ini,
+        });
+      }
+      seg = fim;
+    }
+
+    // Evitar 3 ou mais folgas seguidas (ex.: sáb + dom e já seg)
     let d = primeiro;
     while (d <= nd) {
       if (!ehFolga(escala, tec.id, d)) { d++; continue; }
       let fim = d;
       while (fim + 1 <= nd && ehFolga(escala, tec.id, fim + 1)) fim++;
-      const n = fim - d + 1;
-      const tocaBorda = d === primeiro || fim === nd;
-      if (n === 1 && !tocaBorda) {
+      if (fim - d + 1 >= 3) {
         issues.push({
-          tipo: "folgas-separadas",
+          tipo: "folgas-seguidas",
           severidade: "aviso",
-          mensagem: `${tec.nome}: folga de 1 dia só no dia ${d}`,
-          tecnicoRelacionado: tec.id,
-          diaRelacionado: d,
-        });
-      } else if (n > 2) {
-        issues.push({
-          tipo: "folgas-semana",
-          severidade: "aviso",
-          mensagem: `${tec.nome}: ${n} folgas seguidas (dias ${d} a ${fim})`,
+          mensagem: `${tec.nome}: ${fim - d + 1} folgas seguidas (dias ${d} a ${fim})`,
           tecnicoRelacionado: tec.id,
           diaRelacionado: d,
         });

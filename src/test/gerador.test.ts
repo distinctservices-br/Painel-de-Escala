@@ -35,7 +35,7 @@ function imprimir(e: EscalaMensal) {
 }
 
 describe("gerador 5x2", () => {
-  it.each([1, 2, 3, 4, 5])("seed %i: gera dezembro (a partir do dia 16), janeiro e fevereiro sem erros", (seed) => {
+  it.each([1, 2, 3, 4, 5])("seed %i: gera dezembro (desde 14/12) até março sem erros", (seed) => {
     let anterior: EscalaMensal | null = null;
     for (const [ano, mes] of [[2026, 12], [2027, 1], [2027, 2], [2027, 3]] as const) {
       const t0 = Date.now();
@@ -53,16 +53,19 @@ describe("gerador 5x2", () => {
         if (wd < 5) expect(trab).toBeGreaterThanOrEqual(6);
       }
       for (const t of tecnicos) expect(maiorSequencia(escala, t.id)).toBeLessThanOrEqual(5);
-      if (mes === 12) expect(escala.celulas["ygor:15"]).toBeUndefined();
-      // continuidade: blocos de folga não quebram na virada do mês
-      if (anterior) {
+      if (mes === 12) expect(escala.celulas["ygor:13"]).toBeUndefined();
+      // 2 folgas em cada semana completa e nunca 3 seguidas
+      expect(issues.filter((i) => i.tipo === "folgas-seguidas")).toEqual([]);
+      // continuidade: a semana que cruza a virada do mês tem 2 folgas no total
+      if (anterior && weekdayMon0(ano, mes, 1) !== 0) {
         const ndAnt = diasNoMes(anterior.ano, anterior.mes);
+        const diasAnt = weekdayMon0(ano, mes, 1); // dias da semana no mês anterior
+        const diasAtual = 7 - diasAnt;
         for (const t of tecnicos) {
-          const ult = anterior.celulas[`${t.id}:${ndAnt}`]?.status === "folga";
-          const penult = anterior.celulas[`${t.id}:${ndAnt - 1}`]?.status === "folga";
-          const dia1 = escala.celulas[`${t.id}:1`]?.status === "folga";
-          if (ult && !penult) expect(dia1, `${t.nome} dia 1`).toBe(true);
-          if (ult && penult) expect(dia1, `${t.nome} dia 1`).toBe(false);
+          let n = 0;
+          for (let k = 0; k < diasAnt; k++) if (anterior.celulas[`${t.id}:${ndAnt - k}`]?.status === "folga") n++;
+          for (let d = 1; d <= diasAtual; d++) if (escala.celulas[`${t.id}:${d}`]?.status === "folga") n++;
+          expect(n, `${t.nome} semana da virada`).toBe(2);
         }
       }
       anterior = escala;
