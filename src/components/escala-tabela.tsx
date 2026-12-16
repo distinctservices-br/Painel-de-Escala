@@ -134,12 +134,12 @@ export function EscalaTabela({
               <div
                 key={`x${dia}`}
                 className={cn(
-                  "flex h-14 w-[64px] flex-none flex-col items-center justify-center border-r border-border bg-orange-500/10",
-                  i === 0 && "shadow-[inset_3px_0_0_rgb(249_115_22)]"
+                  "flex h-14 w-[64px] flex-none flex-col items-center justify-center border-r border-border",
+                  wd === 0 && "shadow-[inset_2px_0_0_hsl(var(--foreground)/0.85)]"
                 )}
                 title="Dias do mês seguinte que fecham a semana"
               >
-                <span className="text-[10px] uppercase tracking-wide text-orange-700 dark:text-orange-300">
+                <span className="text-[10px] uppercase tracking-wide text-muted-foreground">
                   {nomeDia(wd)} · {nomeMesProx}
                 </span>
                 <span className="mt-0.5 text-sm font-medium tabular-nums">{dia}</span>
@@ -197,7 +197,6 @@ export function EscalaTabela({
                       extra
                       onChange={onCelulaProximaChange}
                     />
-                    {i === 0 && <span className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-orange-500" />}
                   </div>
                 ))}
             </div>
@@ -250,10 +249,9 @@ export function EscalaTabela({
                 <div
                   key={`x${r.dia}`}
                   className={cn(
-                    "relative flex h-14 w-[64px] flex-none flex-col items-center justify-center border-r border-border bg-orange-500/10 tabular-nums"
+                    "relative flex h-14 w-[64px] flex-none flex-col items-center justify-center border-r border-border tabular-nums"
                   )}
                 >
-                  {i === 0 && <span className="pointer-events-none absolute inset-y-0 left-0 w-[3px] bg-orange-500" />}
                   {vazio ? (
                     <span className="text-xs text-muted-foreground/60">—</span>
                   ) : (
