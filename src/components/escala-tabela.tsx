@@ -86,7 +86,7 @@ export function EscalaTabela({
                 key={dia}
                 className={cn(
                   "flex h-14 min-w-[42px] flex-1 basis-0 flex-col items-center justify-center border-r border-border",
-                  wd === 0 && "shadow-[inset_2px_0_0_hsl(var(--border))]",
+                  wd === 0 && "shadow-[inset_2px_0_0_hsl(var(--foreground)/0.85)]",
                   diasProblema.has(dia) && "bg-destructive/15"
                 )}
               >
@@ -163,7 +163,7 @@ export function EscalaTabela({
                   key={r.dia}
                   className={cn(
                     "flex h-14 min-w-[42px] flex-1 basis-0 flex-col items-center justify-center border-r border-border tabular-nums",
-                    r.wd === 0 && "shadow-[inset_2px_0_0_hsl(var(--border))]",
+                    r.wd === 0 && "shadow-[inset_2px_0_0_hsl(var(--foreground)/0.85)]",
                     falhaFds && "bg-destructive/15 text-destructive",
                     falhaUtil && "bg-amber-500/15 text-amber-700 dark:text-amber-300"
                   )}

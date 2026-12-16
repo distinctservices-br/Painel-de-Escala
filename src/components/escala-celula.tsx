@@ -82,7 +82,7 @@ function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoI
           aria-label={`${tecnico.nome}, dia ${dia}`}
           className={cn(
             "relative flex h-[60px] min-w-[42px] flex-1 basis-0 flex-col overflow-hidden items-center justify-center gap-0.5 border-b border-r border-border outline-none transition-colors",
-            inicioSemana && "shadow-[inset_2px_0_0_hsl(var(--border))]",
+            inicioSemana && "shadow-[inset_2px_0_0_hsl(var(--foreground)/0.85)]",
             "after:pointer-events-none after:absolute after:inset-0 group-hover:after:bg-foreground/[0.04]",
             "hover:brightness-95 dark:hover:brightness-125 focus-visible:z-10 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
             fundo,
@@ -119,6 +119,7 @@ function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoI
             lojas={celula ? getLojasParaDia(tecnico, dia, ano, mes, celula) : []}
             set={set}
             pendente={pendente}
+            fechar={() => setOpen(false)}
           />
         )}
       </DialogContent>
@@ -140,6 +141,7 @@ function EditorCelula({
   lojas,
   set,
   pendente,
+  fechar,
 }: {
   tecnico: Tecnico;
   dia: number;
@@ -151,6 +153,7 @@ function EditorCelula({
   lojas: string[];
   set: (patch: Partial<CelulaEscala>) => void;
   pendente: React.MutableRefObject<(() => void) | null>;
+  fechar: () => void;
 }) {
   const isWeekend = wd >= 5;
   const status = celula?.status;
@@ -181,6 +184,8 @@ function EditorCelula({
   const escolherStatus = (s: StatusDia) => {
     if (s === "plantao") set({ status: s, turno: celula?.turno ?? "A" });
     else set({ status: s });
+    // Folga não tem mais nada para ajustar: fecha na hora
+    if (s === "folga") fechar();
   };
 
   const escolherTurno = (t: TurnoFds) => set({ status: "plantao", turno: t, horarioOverride: null });
