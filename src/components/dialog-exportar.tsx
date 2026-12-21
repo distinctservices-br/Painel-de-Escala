@@ -8,7 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Download, Loader2 } from "lucide-react";
 import { Tecnico, EscalaMensal, RegrasConfig } from "@/lib/types";
 import { exportarExcel } from "@/lib/export-excel";
-import { temaAtual, gerarPngTecnico } from "@/lib/export-png";
+import { temaAtual, gerarPngTecnico, gerarPngGeral } from "@/lib/export-png";
 import { baixarBlob, montarPdf } from "@/lib/export-pdf";
 import { getEscala } from "@/lib/storage";
 import { cn } from "@/lib/utils";
@@ -31,6 +31,7 @@ type Props = {
 export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesAtual }: Props) {
   const [formato, setFormato] = useState<"pdf" | "excel" | "png">("pdf");
   const [arquivoUnico, setArquivoUnico] = useState(false);
+  const [tipo, setTipo] = useState<"tecnico" | "geral">("tecnico");
   const [ano, setAno] = useState(anoAtual);
   const [mes, setMes] = useState(mesAtual);
   const [escala, setEscala] = useState<EscalaMensal | null>(null);
@@ -50,6 +51,7 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
     setMes(mesAtual);
     setFormato("pdf");
     setArquivoUnico(false);
+    setTipo("tecnico");
     setTecsSelecionados(tecnicos.filter(t => t.ativo).map(t => t.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -99,8 +101,13 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
     setLoading(true);
     try {
       const nomeMes = MESES[mes - 1];
-      if (formato === "excel") {
-        const tecsFiltrados = tecnicos.filter(t => tecsSelecionados.includes(t.id));
+      if (tipo === "geral" && formato !== "excel") {
+        const logoUrl = await carregarLogo();
+        const proxima = await getEscala(mes === 12 ? ano + 1 : ano, mes === 12 ? 1 : mes + 1);
+        const folha = await gerarPngGeral(escala, tecnicos, nomeMes, ano, logoUrl, regras, temaAtual(), proxima, formato === "png");
+        if (formato === "pdf") baixarBlob(await montarPdf([folha]), `Escala_Geral_${nomeMes}_${ano}.pdf`);
+      } else if (formato === "excel") {
+        const tecsFiltrados = tipo === "geral" ? tecsAtivos : tecnicos.filter(t => tecsSelecionados.includes(t.id));
         await exportarExcel(escala, tecsFiltrados, nomeMes, ano, regras);
       } else if (formato === "pdf") {
         const selecionados = tecsAtivos.filter(t => tecsSelecionados.includes(t.id));
@@ -153,6 +160,16 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
 
         <div className="space-y-5 pt-1">
           <div className="space-y-1.5">
+            <Label className="text-xs text-muted-foreground uppercase tracking-wide">O que exportar</Label>
+            <Tabs value={tipo} onValueChange={v => setTipo(v as "tecnico" | "geral")}>
+              <TabsList className="w-full">
+                <TabsTrigger value="tecnico" className="flex-1">Por técnico</TabsTrigger>
+                <TabsTrigger value="geral" className="flex-1">Escala geral do mês</TabsTrigger>
+              </TabsList>
+            </Tabs>
+          </div>
+
+          <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground uppercase tracking-wide">Formato</Label>
             <Tabs value={formato} onValueChange={v => setFormato(v as "pdf" | "excel" | "png")}>
               <TabsList className="w-full">
@@ -161,7 +178,7 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
                 <TabsTrigger value="excel" className="flex-1">XLSX</TabsTrigger>
               </TabsList>
             </Tabs>
-            {formato === "pdf" && (
+            {formato === "pdf" && tipo === "tecnico" && (
               <div
                 role="button"
                 onClick={() => setArquivoUnico(v => !v)}
@@ -219,6 +236,7 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
             )}
           </div>
 
+          {tipo === "tecnico" && (
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <Label className="text-xs text-muted-foreground uppercase tracking-wide">
@@ -254,16 +272,20 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
             </div>
           </div>
 
-          {(formato === "png" || (formato === "pdf" && !arquivoUnico)) && tecsSelecionados.length > 1 && (
+          )}
+
+          {tipo === "tecnico" && (formato === "png" || (formato === "pdf" && !arquivoUnico)) && tecsSelecionados.length > 1 && (
             <p className="text-xs text-muted-foreground">
               Vai baixar um arquivo por técnico, um depois do outro. Se o navegador perguntar, permita vários downloads.
             </p>
           )}
 
-          <Button className="w-full" onClick={handleExportar} disabled={!escala || tecsSelecionados.length === 0 || loading || loadingEscala}>
+          <Button className="w-full" onClick={handleExportar} disabled={!escala || (tipo === "tecnico" && tecsSelecionados.length === 0) || loading || loadingEscala}>
             <Download className="w-4 h-4 mr-2" />
             {loading
               ? progresso ? `Gerando ${progresso.atual} de ${progresso.total}...` : "Gerando..."
+              : tipo === "geral"
+                ? `Exportar escala geral (${formato === "excel" ? "XLSX" : formato.toUpperCase()})`
               : formato === "excel"
                 ? "Exportar XLSX"
                 : formato === "pdf"

@@ -421,7 +421,18 @@ export async function gerarPngTecnico(
 
   // ── Download ───────────────────────────────────────────────────────────────
   const link = document.createElement("a");
-  // Coloca o calendário centralizado numa folha A4, sem distorcer
+  const folha = montarFolhaA4(canvas);
+
+  if (baixar) {
+    link.download = `Escala_${tec.nome}_${nomeMes}_${ano}.png`;
+    link.href = folha.toDataURL("image/png");
+    link.click();
+  }
+  return folha;
+}
+
+/** Coloca um desenho centralizado numa folha A4 deitada, com margem e contorno arredondado */
+function montarFolhaA4(canvas: HTMLCanvasElement): HTMLCanvasElement {
   const folha = document.createElement("canvas");
   folha.width = A4_W;
   folha.height = A4_H;
@@ -436,7 +447,6 @@ export async function gerarPngTecnico(
   const ix = (A4_W - dw) / 2;
   const iy = (A4_H - dh) / 2;
   const raio = 28;
-  // Recorta com cantos arredondados e contorna a área da escala
   fctx.save();
   roundRect(fctx, ix, iy, dw, dh, raio);
   fctx.clip();
@@ -446,11 +456,220 @@ export async function gerarPngTecnico(
   fctx.strokeStyle = C.headerLine;
   fctx.lineWidth = 4;
   fctx.stroke();
+  return folha;
+}
 
+// ── Escala geral do mês (todos os técnicos, igual à tabela da tela) ─────────
+
+const NOMES_DIA_CURTO = ["SEG", "TER", "QUA", "QUI", "SEX", "SÁB", "DOM"];
+const MES_CURTO = ["JAN", "FEV", "MAR", "ABR", "MAI", "JUN", "JUL", "AGO", "SET", "OUT", "NOV", "DEZ"];
+
+export async function gerarPngGeral(
+  escala: EscalaMensal,
+  tecnicos: Tecnico[],
+  nomeMes: string,
+  ano: number,
+  logoDataUrl: string | undefined,
+  regras: RegrasConfig = REGRAS_PADRAO,
+  tema: "claro" | "escuro" = temaAtual(),
+  escalaProxima: EscalaMensal | null = null,
+  baixar = true
+): Promise<HTMLCanvasElement> {
+  C = tema === "escuro" ? ESCURO : CLARO;
+  const turnoB = tema === "escuro" ? { bg: "#1e1533", txt: "#c4b5fd" } : { bg: "#ddd6fe", txt: "#4c1d95" };
+  const ativos = tecnicos.filter((t) => t.ativo);
+  const nd = new Date(escala.ano, escala.mes, 0).getDate();
+  const proxAno = escala.mes === 12 ? escala.ano + 1 : escala.ano;
+  const proxMes = escala.mes === 12 ? 1 : escala.mes + 1;
+  const fonteProx: EscalaMensal = escalaProxima ?? { ano: proxAno, mes: proxMes, celulas: {} };
+
+  // Colunas: dias do mês que têm escala + dias do mês seguinte até domingo
+  type Col = { dia: number; wd: number; fonte: EscalaMensal; prox: boolean };
+  const cols: Col[] = [];
+  for (let d = 1; d <= nd; d++) {
+    if (ativos.some((t) => escala.celulas[`${t.id}:${d}`])) cols.push({ dia: d, wd: getWd(escala.ano, escala.mes, d), fonte: escala, prox: false });
+  }
+  const wdUlt = getWd(escala.ano, escala.mes, nd);
+  for (let k = 1; k <= 6 - wdUlt; k++) cols.push({ dia: k, wd: wdUlt + k, fonte: fonteProx, prox: true });
+
+  const GW = 1600;
+  const NOME_W = 150;
+  const TOPO = 64;
+  const CAB = 44;
+  const RODAPE = 40;
+  const LEGENDA = 34;
+  // Linhas mais altas quando há poucos técnicos, para ocupar bem a folha A4
+  const alvoAltura = GW / (A4_W / A4_H);
+  const LINHA = Math.max(44, Math.min(80, Math.floor((alvoAltura - TOPO - CAB - RODAPE - LEGENDA) / Math.max(ativos.length, 1))));
+  const meio = LINHA / 2;
+  const colW = (GW - NOME_W) / Math.max(cols.length, 1);
+  const GH = TOPO + CAB + ativos.length * LINHA + RODAPE + LEGENDA;
+
+  const canvas = document.createElement("canvas");
+  canvas.width = GW * SCALE;
+  canvas.height = GH * SCALE;
+  const ctx = canvas.getContext("2d")!;
+  ctx.scale(SCALE, SCALE);
+  ctx.fillStyle = C.pageBg;
+  ctx.fillRect(0, 0, GW, GH);
+  const fonte = (peso: number, px: number) => `${peso} ${px}px -apple-system, system-ui, sans-serif`;
+
+  // Topo
+  if (logoDataUrl) await drawLogo(ctx, logoDataUrl, 20, 10, 44);
+  ctx.textAlign = "center";
+  ctx.fillStyle = C.txtSecondary;
+  ctx.font = fonte(500, 12);
+  ctx.fillText("ESCALA GERAL", GW / 2, 26);
+  ctx.fillStyle = C.txtPrimary;
+  ctx.font = fonte(700, 22);
+  ctx.fillText(`${nomeMes.toUpperCase()} ${ano}`, GW / 2, 50);
+  ctx.textAlign = "right";
+  ctx.fillStyle = C.txtSecondary;
+  ctx.font = fonte(600, 12);
+  ctx.fillText(`FDS: ${regras.turnoFdsA} / ${regras.turnoFdsB}`, GW - 20, 40);
+
+  const y0 = TOPO;
+  // Cabeçalho das colunas
+  ctx.fillStyle = C.colHeaderBg;
+  ctx.fillRect(0, y0, GW, CAB);
+  ctx.textAlign = "left";
+  ctx.fillStyle = C.colHeaderTxt;
+  ctx.font = fonte(700, 13);
+  ctx.fillText("Técnico", 12, y0 + CAB - 14);
+  cols.forEach((c, i) => {
+    const x = NOME_W + i * colW;
+    if (c.wd === 5) { ctx.fillStyle = C.satHeaderBg; ctx.fillRect(x, y0, colW, CAB); }
+    if (c.wd === 6) { ctx.fillStyle = C.sunHeaderBg; ctx.fillRect(x, y0, colW, CAB); }
+    ctx.textAlign = "center";
+    ctx.fillStyle = c.wd === 5 ? C.satHeaderTxt : c.wd === 6 ? C.sunHeaderTxt : C.colHeaderTxt;
+    ctx.font = fonte(700, 10);
+    ctx.fillText(c.prox ? `${NOMES_DIA_CURTO[c.wd]}·${MES_CURTO[c.fonte.mes - 1]}` : NOMES_DIA_CURTO[c.wd], x + colW / 2, y0 + 16);
+    ctx.fillStyle = C.txtPrimary;
+    ctx.font = fonte(700, 16);
+    ctx.fillText(String(c.dia), x + colW / 2, y0 + 35);
+  });
+
+  // Linhas dos técnicos
+  ativos.forEach((t, r) => {
+    const y = y0 + CAB + r * LINHA;
+    ctx.fillStyle = C.colHeaderBg;
+    ctx.fillRect(0, y, NOME_W, LINHA);
+    ctx.textAlign = "left";
+    ctx.fillStyle = C.txtPrimary;
+    ctx.font = fonte(700, 14);
+    ctx.fillText(truncate(ctx, t.nome, NOME_W - 20), 12, y + meio - 3);
+    ctx.fillStyle = C.txtSecondary;
+    ctx.font = fonte(500, 10);
+    ctx.fillText(t.horarioPadrao.replace(" - ", " às ") + (t.trabalhaFds ? "" : " · seg a sex"), 12, y + meio + 12);
+
+    cols.forEach((c, i) => {
+      const x = NOME_W + i * colW;
+      const cel = c.fonte.celulas[`${t.id}:${c.dia}`];
+      let bg = c.wd >= 5 ? C.weekendBg : C.cellBg;
+      let txt = C.txtSecondary;
+      let rotulo = "—";
+      let peso = 500;
+      if (cel) {
+        const horario = horarioDaCelula(t, cel, regras);
+        if (cel.status === "folga") { bg = C.folgaBg; txt = C.folgaTxt; rotulo = "Folga"; peso = 700; }
+        else if (cel.status === "exaustao") { bg = C.exaustBg; txt = C.exaustTxt; rotulo = "Exaust."; peso = 700; }
+        else if (cel.status === "plantao") {
+          const b = cel.turno === "B";
+          bg = b ? turnoB.bg : C.plantaoBg; txt = b ? turnoB.txt : C.plantaoTxt;
+          rotulo = entradaCurta(horario); peso = 800;
+        } else { rotulo = entradaCurta(horario); txt = C.txtPrimary; }
+      }
+      ctx.fillStyle = bg;
+      ctx.fillRect(x, y, colW, LINHA);
+      ctx.textAlign = "center";
+      ctx.fillStyle = txt;
+      ctx.font = fonte(peso, rotulo === "Folga" ? 12 : 14);
+      const lojas = cel && cel.status !== "folga" ? getLojasParaDia(t, c.dia, c.fonte.ano, c.fonte.mes, cel) : [];
+      ctx.fillText(rotulo, x + colW / 2, y + (lojas.length ? meio - 2 : meio + 5));
+      if (lojas.length) {
+        ctx.fillStyle = C.txtSecondary;
+        ctx.font = fonte(600, 9);
+        // até 2 lojas, uma por linha
+        lojas.slice(0, 2).forEach((l, k) => {
+          const extra = k === 1 && lojas.length > 2 ? ` +${lojas.length - 2}` : "";
+          ctx.fillText(truncate(ctx, l, colW - 4 - (extra ? 14 : 0)) + extra, x + colW / 2, y + meio + 11 + k * 11);
+        });
+      }
+    });
+  });
+
+  // Rodapé: quantos trabalham por dia
+  const yR = y0 + CAB + ativos.length * LINHA;
+  ctx.fillStyle = C.colHeaderBg;
+  ctx.fillRect(0, yR, GW, RODAPE);
+  ctx.textAlign = "left";
+  ctx.fillStyle = C.txtPrimary;
+  ctx.font = fonte(700, 12);
+  ctx.fillText("Trabalhando", 12, yR + 25);
+  cols.forEach((c, i) => {
+    const x = NOME_W + i * colW;
+    let n = 0;
+    let tem = false;
+    for (const t of ativos) {
+      const cel = c.fonte.celulas[`${t.id}:${c.dia}`];
+      if (!cel) continue;
+      tem = true;
+      if (cel.status !== "folga") n++;
+    }
+    ctx.textAlign = "center";
+    ctx.fillStyle = C.txtPrimary;
+    ctx.font = fonte(700, 14);
+    ctx.fillText(tem ? String(n) : "—", x + colW / 2, yR + 26);
+  });
+
+  // Grade
+  const yFim = yR + RODAPE;
+  ctx.strokeStyle = C.gridLine;
+  ctx.lineWidth = 0.9;
+  for (let r = 0; r <= ativos.length + 1; r++) {
+    const y = y0 + CAB + r * LINHA;
+    ctx.beginPath(); ctx.moveTo(0, Math.min(y, yR)); ctx.lineTo(GW, Math.min(y, yR)); ctx.stroke();
+  }
+  ctx.beginPath(); ctx.moveTo(0, y0 + CAB); ctx.lineTo(GW, y0 + CAB); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, yFim); ctx.lineTo(GW, yFim); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0, y0); ctx.lineTo(GW, y0); ctx.stroke();
+  cols.forEach((c, i) => {
+    const x = NOME_W + i * colW;
+    ctx.strokeStyle = c.wd === 0 ? C.headerLine : C.gridLine;
+    ctx.lineWidth = c.wd === 0 ? 2.5 : 0.9;
+    ctx.beginPath(); ctx.moveTo(x, y0); ctx.lineTo(x, yFim); ctx.stroke();
+  });
+  ctx.strokeStyle = C.headerLine;
+  ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(NOME_W, y0); ctx.lineTo(NOME_W, yFim); ctx.stroke();
+
+  // Legenda
+  const itens: [string, string][] = [
+    [C.folgaBg, "Folga"],
+    [C.plantaoBg, `FDS ${entradaCurta(regras.turnoFdsA)}`],
+    [turnoB.bg, `FDS ${entradaCurta(regras.turnoFdsB)}`],
+    [C.exaustBg, "Exaustão"],
+  ];
+  let lx = 12;
+  const ly = yFim + 21;
+  ctx.font = fonte(500, 12);
+  ctx.textAlign = "left";
+  for (const [cor, nome] of itens) {
+    ctx.fillStyle = cor;
+    roundRect(ctx, lx, ly - 10, 12, 12, 3);
+    ctx.fill();
+    ctx.strokeStyle = C.gridLine; ctx.lineWidth = 0.8; ctx.stroke();
+    ctx.fillStyle = C.txtSecondary;
+    ctx.fillText(nome, lx + 18, ly);
+    lx += 18 + ctx.measureText(nome).width + 22;
+  }
+
+  const folha = montarFolhaA4(canvas);
   if (baixar) {
-    link.download = `Escala_${tec.nome}_${nomeMes}_${ano}.png`;
-    link.href = folha.toDataURL("image/png");
-    link.click();
+    const a = document.createElement("a");
+    a.download = `Escala_Geral_${nomeMes}_${ano}.png`;
+    a.href = folha.toDataURL("image/png");
+    a.click();
   }
   return folha;
 }
