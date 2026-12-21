@@ -9,6 +9,7 @@ import { Download, Loader2 } from "lucide-react";
 import { Tecnico, EscalaMensal, RegrasConfig } from "@/lib/types";
 import { exportarExcel } from "@/lib/export-excel";
 import { temaAtual, gerarPngTecnico } from "@/lib/export-png";
+import { baixarBlob, montarPdf } from "@/lib/export-pdf";
 import { getEscala } from "@/lib/storage";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -28,7 +29,8 @@ type Props = {
 };
 
 export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesAtual }: Props) {
-  const [formato, setFormato] = useState<"excel" | "png">("excel");
+  const [formato, setFormato] = useState<"pdf" | "excel" | "png">("pdf");
+  const [arquivoUnico, setArquivoUnico] = useState(false);
   const [ano, setAno] = useState(anoAtual);
   const [mes, setMes] = useState(mesAtual);
   const [escala, setEscala] = useState<EscalaMensal | null>(null);
@@ -46,7 +48,8 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
     if (!open) return;
     setAno(anoAtual);
     setMes(mesAtual);
-    setFormato("excel");
+    setFormato("pdf");
+    setArquivoUnico(false);
     setTecsSelecionados(tecnicos.filter(t => t.ativo).map(t => t.id));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
@@ -99,6 +102,24 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
       if (formato === "excel") {
         const tecsFiltrados = tecnicos.filter(t => tecsSelecionados.includes(t.id));
         await exportarExcel(escala, tecsFiltrados, nomeMes, ano, regras);
+      } else if (formato === "pdf") {
+        const selecionados = tecsAtivos.filter(t => tecsSelecionados.includes(t.id));
+        const logoUrl = await carregarLogo();
+        const proxima = await getEscala(mes === 12 ? ano + 1 : ano, mes === 12 ? 1 : mes + 1);
+        const folhas: HTMLCanvasElement[] = [];
+        for (let i = 0; i < selecionados.length; i++) {
+          setProgresso({ atual: i + 1, total: selecionados.length });
+          const folha = await gerarPngTecnico(escala, selecionados[i], nomeMes, ano, logoUrl, regras, temaAtual(), proxima, false);
+          if (arquivoUnico) {
+            folhas.push(folha);
+          } else {
+            baixarBlob(await montarPdf([folha]), `Escala_${selecionados[i].nome}_${nomeMes}_${ano}.pdf`);
+            if (i < selecionados.length - 1) await new Promise(r => setTimeout(r, 700));
+          }
+        }
+        if (arquivoUnico && folhas.length) {
+          baixarBlob(await montarPdf(folhas), `Escala_${nomeMes}_${ano}.pdf`);
+        }
       } else {
         // Uma imagem por técnico, em sequência
         const selecionados = tecsAtivos.filter(t => tecsSelecionados.includes(t.id));
@@ -133,12 +154,26 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
         <div className="space-y-5 pt-1">
           <div className="space-y-1.5">
             <Label className="text-xs text-muted-foreground uppercase tracking-wide">Formato</Label>
-            <Tabs value={formato} onValueChange={v => setFormato(v as "excel" | "png")}>
+            <Tabs value={formato} onValueChange={v => setFormato(v as "pdf" | "excel" | "png")}>
               <TabsList className="w-full">
-                <TabsTrigger value="excel" className="flex-1">Excel (.xlsx)</TabsTrigger>
-                <TabsTrigger value="png" className="flex-1">Imagem (.png)</TabsTrigger>
+                <TabsTrigger value="pdf" className="flex-1">PDF</TabsTrigger>
+                <TabsTrigger value="png" className="flex-1">PNG</TabsTrigger>
+                <TabsTrigger value="excel" className="flex-1">XLSX</TabsTrigger>
               </TabsList>
             </Tabs>
+            {formato === "pdf" && (
+              <div
+                role="button"
+                onClick={() => setArquivoUnico(v => !v)}
+                className="mt-2 flex cursor-pointer items-center gap-2 rounded-md border px-3 py-2 text-sm hover:bg-secondary/40"
+              >
+                <Checkbox checked={arquivoUnico} className="pointer-events-none" tabIndex={-1} />
+                <span>Arquivo único</span>
+                <span className="ml-auto text-xs text-muted-foreground">
+                  {arquivoUnico ? "1 PDF com todos" : "1 PDF por técnico"}
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="space-y-1.5">
@@ -219,9 +254,9 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
             </div>
           </div>
 
-          {formato === "png" && tecsSelecionados.length > 1 && (
+          {(formato === "png" || (formato === "pdf" && !arquivoUnico)) && tecsSelecionados.length > 1 && (
             <p className="text-xs text-muted-foreground">
-              Vai baixar uma imagem por técnico, uma depois da outra. Se o navegador perguntar, permita vários downloads.
+              Vai baixar um arquivo por técnico, um depois do outro. Se o navegador perguntar, permita vários downloads.
             </p>
           )}
 
@@ -230,8 +265,10 @@ export function DialogExportar({ open, onClose, tecnicos, regras, anoAtual, mesA
             {loading
               ? progresso ? `Gerando ${progresso.atual} de ${progresso.total}...` : "Gerando..."
               : formato === "excel"
-                ? "Exportar Excel"
-                : tecsSelecionados.length > 1 ? `Exportar ${tecsSelecionados.length} imagens` : "Exportar imagem"}
+                ? "Exportar XLSX"
+                : formato === "pdf"
+                  ? arquivoUnico || tecsSelecionados.length === 1 ? "Exportar PDF" : `Exportar ${tecsSelecionados.length} PDFs`
+                  : tecsSelecionados.length > 1 ? `Exportar ${tecsSelecionados.length} imagens` : "Exportar imagem"}
           </Button>
         </div>
       </DialogContent>

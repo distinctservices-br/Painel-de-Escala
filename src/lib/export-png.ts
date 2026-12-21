@@ -117,8 +117,9 @@ export async function gerarPngTecnico(
   logoDataUrl?: string,     // optional base64 logo image
   regras: RegrasConfig = REGRAS_PADRAO,
   tema: "claro" | "escuro" = temaAtual(),
-  escalaProxima: EscalaMensal | null = null
-): Promise<void> {
+  escalaProxima: EscalaMensal | null = null,
+  baixar = true
+): Promise<HTMLCanvasElement> {
   C = tema === "escuro" ? ESCURO : CLARO;
   const ndays  = new Date(ano, escala.mes, 0).getDate();
   const firstWd = getWd(ano, escala.mes, 1); // weekday of day 1 (0=Mon)
@@ -446,9 +447,12 @@ export async function gerarPngTecnico(
   fctx.lineWidth = 4;
   fctx.stroke();
 
-  link.download = `Escala_${tec.nome}_${nomeMes}_${ano}.png`;
-  link.href = folha.toDataURL("image/png");
-  link.click();
+  if (baixar) {
+    link.download = `Escala_${tec.nome}_${nomeMes}_${ano}.png`;
+    link.href = folha.toDataURL("image/png");
+    link.click();
+  }
+  return folha;
 }
 
 // ── Helpers ────────────────────────────────────────────────────────────────
