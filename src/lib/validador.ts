@@ -196,6 +196,24 @@ export function validarEscala(
     }
   }
 
+  // Pelo menos 1 fim de semana completo de folga no mês (sábado e domingo)
+  let fdsNoMes = 0;
+  for (let d = primeiro; d < nd; d++) if (weekdayMon0(escala.ano, escala.mes, d) === 5) fdsNoMes++;
+  if (fdsNoMes > 0) {
+    for (const tec of ativos.filter((t) => t.trabalhaFds)) {
+      const temDados = Object.keys(escala.celulas).some((k) => k.startsWith(`${tec.id}:`));
+      if (!temDados) continue;
+      if (fdsCompletosDeFolga(escala, tec.id, primeiro) < 1) {
+        issues.push({
+          tipo: "fds-completo",
+          severidade: "erro",
+          mensagem: `${tec.nome}: sem nenhum fim de semana completo de folga no mês`,
+          tecnicoRelacionado: tec.id,
+        });
+      }
+    }
+  }
+
   return issues;
 }
 

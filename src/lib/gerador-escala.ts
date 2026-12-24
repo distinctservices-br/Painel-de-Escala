@@ -10,13 +10,13 @@ import { addDias, diasNoMes, formatarDataCurta, primeiroDia5x2 } from "./datas";
  * - Quem não trabalha no fim de semana folga sábado e domingo.
  * - Ninguém passa do máximo de dias seguidos trabalhando.
  * - Mínimo de técnicos em cada dia de fim de semana, com turno A e B.
+ * - Cada técnico tem pelo menos 1 fim de semana completo (sáb + dom) de folga no mês.
  *
  * Objetivos (tenta cumprir):
  * - Evitar 3 ou mais folgas seguidas (ex.: sáb + dom e já seg).
  * - Mínimo em dia útil e folgas espalhadas pela semana.
  * - Dividir os fins de semana trabalhados de forma justa.
- * - Pelo menos 1 fim de semana completo de folga no mês, se der.
- *
+  *
  * Semanas que começam no mês anterior usam os dias já salvos dele,
  * então a escala continua certinha na virada do mês.
  */
@@ -161,7 +161,8 @@ export function gerarEscala({
   for (let w = 0; w < W; w++) {
     if (dias[w * 7 + 5].conta && dias[w * 7 + 5].diaMes !== null && dias[w * 7 + 6].diaMes !== null) fdsDoMes.push(w);
   }
-  const alvoFds = Math.min(regras.minFdsCompletoFolga, fdsDoMes.length);
+  // Regra obrigatória: pelo menos 1 fim de semana completo (sáb + dom) de folga no mês
+  const alvoFds = Math.min(Math.max(1, regras.minFdsCompletoFolga), fdsDoMes.length);
   const podeFds = tecs.map((t) => t.trabalhaFds);
 
   const folga: boolean[][] = Array.from({ length: T }, () => new Array(D).fill(false));
@@ -210,7 +211,7 @@ export function gerarEscala({
       if (!podeFds[ti]) continue;
       let completos = 0;
       for (const w of fdsDoMes) if (folga[ti][w * 7 + 5] && folga[ti][w * 7 + 6]) completos++;
-      if (completos < alvoFds) suave += 150 * (alvoFds - completos);
+      if (completos < alvoFds) duro += alvoFds - completos;
       let n = 0;
       for (let i = 0; i < D; i++) if (dias[i].conta && dias[i].diaMes !== null && dias[i].wd >= 5 && !folga[ti][i]) n++;
       trabFds.push(n);

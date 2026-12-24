@@ -43,7 +43,7 @@ export function DialogGerar({
                 <li>5x2: 2 folgas por semana (segunda a domingo), seguidas ou separadas</li>
                 <li>Evita 3 folgas seguidas, como sábado, domingo e segunda</li>
                 <li>Folgas espalhadas pela semana, sem esvaziar nenhum dia</li>
-                {regras.minFdsCompletoFolga > 0 && <li>Tenta dar 1 fim de semana completo de folga para cada um</li>}
+                <li>Cada técnico tem pelo menos 1 fim de semana completo de folga (sábado e domingo)</li>
                 <li>
                   Fim de semana com pelo menos {regras.minTrabalhandoFimSemana}, entrando às {entradaCurta(regras.turnoFdsA)} e às{" "}
                   {entradaCurta(regras.turnoFdsB)}

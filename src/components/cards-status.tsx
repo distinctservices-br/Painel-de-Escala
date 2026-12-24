@@ -86,7 +86,7 @@ export function CardsStatus({
             <span className="text-sm font-normal text-muted-foreground"> de {comFds.length} técnicos</span>
           </span>
         }
-        detalhe="Quem folga sábado e domingo neste mês"
+        detalhe="Obrigatório: pelo menos 1 por técnico no mês"
       />
       <Card
         titulo="Maior sequência trabalhando"
