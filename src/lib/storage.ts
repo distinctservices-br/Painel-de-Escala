@@ -1,5 +1,5 @@
 import { supabase } from "./supabase";
-import { CelulaEscala, EscalaMensal, MetaEscala, RegrasConfig, Tecnico, REGRAS_PADRAO } from "./types";
+import { CelulaEscala, EscalaMensal, Ferias, MetaEscala, RegrasConfig, Tecnico, REGRAS_PADRAO } from "./types";
 
 async function usuarioAtual() {
   const { data: { session } } = await supabase.auth.getSession();
@@ -290,4 +290,95 @@ export async function apagarLoja(id: string, nome: string, tecnicos: Tecnico[]) 
     await saveTecnico({ ...t, hubs: t.hubs.filter((h) => h !== nome), lojasPorDia });
   }
   await atualizarLojaNasEscalas(nome, null);
+}
+
+// ── Férias ──────────────────────────────────────────────────────────────────
+
+const DATA_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+export function hojeIso() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** Férias em andamento ou futuras. As que já terminaram são apagadas aqui. */
+export async function getFerias(): Promise<Ferias[]> {
+  const user = await usuarioAtual();
+  if (!user) return [];
+  const hoje = hojeIso();
+  const { data: vencidas } = await supabase.from("ferias").select("id").eq("user_id", user.id).lt("fim", hoje).limit(1);
+  if (vencidas && vencidas.length) await supabase.from("ferias").delete().eq("user_id", user.id).lt("fim", hoje);
+  const { data, error } = await supabase
+    .from("ferias")
+    .select("id, tecnico_id, inicio, fim")
+    .eq("user_id", user.id)
+    .gte("fim", hoje)
+    .order("inicio", { ascending: true });
+  if (error) throw error;
+  return (data ?? []).map((f) => ({ id: f.id, tecnicoId: f.tecnico_id, inicio: f.inicio, fim: f.fim }));
+}
+
+/** Meses (ano, mes) cobertos por um intervalo de datas */
+function mesesDoPeriodo(inicio: string, fim: string) {
+  const out: { ano: number; mes: number }[] = [];
+  let [a, m] = inicio.split("-").map(Number);
+  const [af, mf] = fim.split("-").map(Number);
+  while (a < af || (a === af && m <= mf)) {
+    out.push({ ano: a, mes: m });
+    m++;
+    if (m > 12) { m = 1; a++; }
+  }
+  return out;
+}
+
+/**
+ * Marca (ou desmarca) os dias de férias nas escalas já salvas.
+ * Só mexe nos dias desse técnico dentro do período.
+ */
+async function aplicarFeriasNasEscalas(tecnicoId: string, inicio: string, fim: string, marcar: boolean) {
+  for (const { ano, mes } of mesesDoPeriodo(inicio, fim)) {
+    const escala = await getEscala(ano, mes);
+    if (!escala) continue;
+    const nd = new Date(ano, mes, 0).getDate();
+    const celulas = { ...escala.celulas };
+    let mudou = false;
+    for (let d = 1; d <= nd; d++) {
+      const iso = `${ano}-${String(mes).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+      if (iso < inicio || iso > fim) continue;
+      const k = `${tecnicoId}:${d}`;
+      const c = celulas[k];
+      if (marcar) {
+        if (!c || c.status === "ferias") continue;
+        const { turno: _t, ...resto } = c;
+        celulas[k] = { ...resto, status: "ferias" };
+        mudou = true;
+      } else if (c?.status === "ferias") {
+        const wd = (new Date(ano, mes - 1, d).getDay() + 6) % 7;
+        celulas[k] = wd >= 5 ? { ...c, status: "plantao", turno: "A" } : { ...c, status: "trabalho" };
+        mudou = true;
+      }
+    }
+    if (mudou) await saveEscala({ ...escala, celulas });
+  }
+}
+
+export async function addFerias(f: Omit<Ferias, "id">) {
+  const user = await usuarioAtual();
+  if (!user) throw new Error("Não autenticado");
+  if (!DATA_RE.test(f.inicio) || !DATA_RE.test(f.fim) || f.fim < f.inicio) throw new Error("Período inválido");
+  if (!UUID_RE.test(f.tecnicoId)) throw new Error("Técnico inválido");
+  const { error } = await supabase
+    .from("ferias")
+    .insert([{ user_id: user.id, tecnico_id: f.tecnicoId, inicio: f.inicio, fim: f.fim }]);
+  if (error) throw error;
+  await aplicarFeriasNasEscalas(f.tecnicoId, f.inicio, f.fim, true);
+}
+
+export async function apagarFerias(f: Ferias) {
+  const { error } = await supabase.from("ferias").delete().eq("id", f.id);
+  if (error) throw error;
+  // só desfaz os dias que ainda não passaram
+  const hoje = hojeIso();
+  const inicio = f.inicio < hoje ? hoje : f.inicio;
+  if (inicio <= f.fim) await aplicarFeriasNasEscalas(f.tecnicoId, inicio, f.fim, false);
 }

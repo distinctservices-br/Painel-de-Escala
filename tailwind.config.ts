@@ -55,6 +55,8 @@ export default {
           "plantao-fg": "hsl(var(--status-plantao-fg))",
           "exaustao-bg": "hsl(var(--status-exaustao-bg))",
           "exaustao-fg": "hsl(var(--status-exaustao-fg))",
+          "ferias-bg": "hsl(var(--status-ferias-bg))",
+          "ferias-fg": "hsl(var(--status-ferias-fg))",
           "turnob-bg": "hsl(var(--status-turnob-bg))",
           "grade": "hsl(var(--grid-header))",
           "grade-hover": "hsl(var(--grid-header-hover))",

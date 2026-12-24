@@ -16,8 +16,9 @@ export type Tecnico = {
  * plantao  = fim de semana trabalhado
  * folga    = folga
  * exaustao = turno especial de exaustão
+ * ferias   = de férias (não conta na escala)
  */
-export type StatusDia = "trabalho" | "folga" | "plantao" | "exaustao";
+export type StatusDia = "trabalho" | "folga" | "plantao" | "exaustao" | "ferias";
 
 /** Turno de fim de semana: A = abertura (ex: 8h), B = intermediário (ex: 11h) */
 export type TurnoFds = "A" | "B";
@@ -70,4 +71,12 @@ export const REGRAS_PADRAO: RegrasConfig = {
   maxDiasConsecutivos: 6,
   turnoFdsA: "08h00 - 17h24",
   turnoFdsB: "11h00 - 20h24",
+};
+
+/** Férias de um técnico (datas YYYY-MM-DD, inclusivas) */
+export type Ferias = {
+  id: string;
+  tecnicoId: string;
+  inicio: string;
+  fim: string;
 };

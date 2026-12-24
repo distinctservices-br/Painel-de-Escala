@@ -1,4 +1,4 @@
-import { CelulaEscala, EscalaMensal, RegrasConfig, Tecnico, TurnoFds } from "./types";
+import { CelulaEscala, EscalaMensal, Ferias, RegrasConfig, Tecnico, TurnoFds } from "./types";
 import { addDias, diasNoMes, formatarDataCurta, primeiroDia5x2 } from "./datas";
 import { alvoFolgasFds, IDEAL_TRABALHANDO_FDS } from "./regras-fds";
 
@@ -15,6 +15,9 @@ import { alvoFolgasFds, IDEAL_TRABALHANDO_FDS } from "./regras-fds";
  * - Cada técnico tem 2 fins de semana completos (sábado e domingo) de folga no mês
  *   (ou o máximo possível em meses com poucos fins de semana, sem tirar o mínimo).
  *
+ * - Férias: o técnico não conta nesses dias e volta trabalhando
+ *   (1º dia obrigatório, 2º dia quando der).
+ *
  * Objetivos (tenta cumprir):
  * - Evitar 3 ou mais folgas seguidas (ex.: sáb + dom e já seg).
  * - Mínimo em dia útil e folgas espalhadas pela semana.
@@ -24,7 +27,7 @@ import { alvoFolgasFds, IDEAL_TRABALHANDO_FDS } from "./regras-fds";
  * então a escala continua certinha na virada do mês.
  */
 
-type Fixo = "F" | "W" | null;
+type Fixo = "F" | "W" | "V" | null; // V = férias
 
 export type EntradaGeracao = {
   ano: number;
@@ -35,6 +38,8 @@ export type EntradaGeracao = {
   escalaAtual?: EscalaMensal | null;
   /** Escala do mês seguinte (dias da última semana que caem nele) */
   escalaProxima?: EscalaMensal | null;
+  /** Férias lançadas: nesses dias o técnico não conta na escala */
+  ferias?: Ferias[];
   seed?: number;
 };
 
@@ -61,6 +66,8 @@ function rng(seed: number) {
 const PARES: number[] = [];
 for (let a = 0; a < 7; a++) for (let b = a + 1; b < 7; b++) PARES.push((1 << a) | (1 << b));
 const FDS = (1 << 5) | (1 << 6);
+const MASCARAS = Array.from({ length: 128 }, (_, m) => m);
+const bits = (m: number) => { let n = 0; while (m) { n += m & 1; m >>= 1; } return n; };
 
 export function gerarEscala({
   ano,
@@ -70,6 +77,7 @@ export function gerarEscala({
   escalaAnterior,
   escalaAtual,
   escalaProxima,
+  ferias = [],
   seed = 1,
 }: EntradaGeracao): ResultadoGeracao {
   const tecs = tecnicos.filter((t) => t.ativo);
@@ -105,7 +113,14 @@ export function gerarEscala({
     const fonte = noMes ? escalaAtual : mesmo(escalaAnterior) ? escalaAnterior : mesmo(escalaProxima) ? escalaProxima : null;
     const c = fonte?.celulas[`${tecId}:${data.getDate()}`];
     if (!c) return null;
-    return c.status === "folga" ? "F" : "W";
+    return c.status === "folga" ? "F" : c.status === "ferias" ? "V" : "W";
+  };
+
+  const iso = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const emFerias = (tecId: string, data: Date) => {
+    const k = iso(data);
+    return ferias.some((f) => f.tecnicoId === tecId && f.inicio <= k && k <= f.fim);
   };
 
   // Dias que já existem e devem ser mantidos:
@@ -121,6 +136,7 @@ export function gerarEscala({
   // Dias da primeira semana que caem antes do início ficam como estão
   const fixo: Fixo[][] = tecs.map((t) =>
     dias.map((d, i) => {
+      if (d.conta && !mantido(t.id, i) && emFerias(t.id, addDias(segunda0, i))) return "V";
       if (!d.conta) return statusSalvo(t.id, addDias(segunda0, i)) ?? "W";
       if (mantido(t.id, i)) return statusSalvo(t.id, addDias(segunda0, i));
       return null;
@@ -144,19 +160,39 @@ export function gerarEscala({
     (t, ti) => antesW[ti] > 0 && statusSalvo(t.id, addDias(segunda0, -(antesW[ti] + 1))) === "F"
   );
 
+  const ferDia: boolean[][] = fixo.map((linha) => linha.map((f) => f === "V"));
+  // Volta de férias: dias logo depois do último dia de férias
+  const voltaDia: number[][] = tecs.map((t, ti) => {
+    const v = new Array(D).fill(0);
+    for (let i = 0; i < D; i++) {
+      const antes = i === 0 ? statusSalvo(t.id, addDias(segunda0, -1)) === "V" : ferDia[ti][i - 1];
+      const antes2 = i <= 1 ? statusSalvo(t.id, addDias(segunda0, i - 2)) === "V" : ferDia[ti][i - 2];
+      if (ferDia[ti][i]) continue;
+      if (antes) v[i] = 1;
+      else if (antes2 && i > 0 && !ferDia[ti][i - 1]) v[i] = 2;
+    }
+    return v;
+  });
+
   // Opções de folga por técnico e semana (máscaras de 7 bits)
   const opcoes: number[][][] = tecs.map((t, ti) =>
     Array.from({ length: W }, (_, w) => {
       let folgaFixa = 0;
       let trabFixo = 0;
+      let nFer = 0;
       for (let k = 0; k < 7; k++) {
         const f = fixo[ti][w * 7 + k];
         if (f === "F") folgaFixa |= 1 << k;
-        if (f === "W") trabFixo |= 1 << k;
+        if (f === "W" || f === "V") trabFixo |= 1 << k;
+        if (f === "V") nFer++;
       }
-      let ops = PARES.filter((m) => (m & folgaFixa) === folgaFixa && (m & trabFixo) === 0);
+      // Semana com férias: folgas proporcionais aos dias que sobram
+      const resto = 7 - nFer;
+      const qtd = nFer === 0 ? 2 : resto >= 6 ? 2 : resto >= 3 ? 1 : 0;
+      const base = qtd === 2 ? PARES : MASCARAS.filter((m) => bits(m) === qtd);
+      let ops = base.filter((m) => (m & folgaFixa) === folgaFixa && (m & trabFixo) === 0);
       if (!t.trabalhaFds) {
-        const soFds = ops.filter((m) => m === FDS);
+        const soFds = ops.filter((m) => (m & FDS) === (FDS & ~trabFixo) && bits(m) === qtd);
         if (soFds.length) ops = soFds;
       }
       if (ops.length === 0) ops = [folgaFixa]; // semana já resolvida antes
@@ -205,6 +241,10 @@ export function gerarEscala({
     }
 
     for (let i = 0; i < D; i++) {
+        if (ferDia[ti][i]) { seq = 0; runF = 0; depoisDeFolga = false; continue; }
+        // volta de férias: 1º dia trabalhando (obrigatório), 2º quando der
+        if (voltaDia[ti][i] === 1 && folga[ti][i]) duro += 1;
+        if (voltaDia[ti][i] === 2 && folga[ti][i]) suave += 600;
         if (folga[ti][i]) {
           // Proibido folga, 1 dia de trabalho, folga (mínimo 2 dias trabalhando entre folgas)
           if (seq === 1 && depoisDeFolga) duro += 1;
@@ -224,6 +264,7 @@ export function gerarEscala({
       let folgas = 0;
       let trab = 0;
       for (let ti = 0; ti < T; ti++) {
+        if (ferDia[ti][i]) continue;
         if (folga[ti][i]) folgas++;
         else if (wd < 5 || podeFds[ti]) trab++;
       }
@@ -243,10 +284,17 @@ export function gerarEscala({
     for (let ti = 0; ti < T; ti++) {
       if (!podeFds[ti]) continue;
       let completos = 0;
-      for (const w of fdsDoMes) if (folga[ti][w * 7 + 5] && folga[ti][w * 7 + 6]) completos++;
-      if (completos < alvoFds) duro += alvoFds - completos;
+      let livres = 0;
+      for (const w of fdsDoMes) {
+        if (ferDia[ti][w * 7 + 5] || ferDia[ti][w * 7 + 6]) continue;
+        livres++;
+        if (folga[ti][w * 7 + 5] && folga[ti][w * 7 + 6]) completos++;
+      }
+      // com férias no mês, o alvo cai na proporção dos fins de semana livres
+      const alvoTi = livres === fdsDoMes.length ? alvoFds : Math.min(livres, Math.round((alvoFds * livres) / Math.max(1, fdsDoMes.length)));
+      if (completos < alvoTi) duro += alvoTi - completos;
       let n = 0;
-      for (let i = 0; i < D; i++) if (dias[i].conta && dias[i].diaMes !== null && dias[i].wd >= 5 && !folga[ti][i]) n++;
+      for (let i = 0; i < D; i++) if (dias[i].conta && dias[i].diaMes !== null && dias[i].wd >= 5 && !folga[ti][i] && !ferDia[ti][i]) n++;
       trabFds.push(n);
     }
     if (trabFds.length) {
@@ -339,11 +387,13 @@ export function gerarEscala({
         return;
       }
       const anterior = proximoMes ? escalaProxima?.celulas[key] : escalaAtual?.celulas[key];
-      const cel: CelulaEscala = { status: folga[ti][i] ? "folga" : d.wd >= 5 ? "plantao" : "trabalho" };
+      const cel: CelulaEscala = {
+        status: ferDia[ti][i] ? "ferias" : folga[ti][i] ? "folga" : d.wd >= 5 ? "plantao" : "trabalho",
+      };
       if (anterior?.lojasOverride) cel.lojasOverride = anterior.lojasOverride;
       if (anterior?.observacao && anterior.observacao !== "Folga de ajuste") cel.observacao = anterior.observacao;
       destino[key] = cel;
-      if (!folga[ti][i] && d.wd >= 5) noFds.push(t);
+      if (!folga[ti][i] && !ferDia[ti][i] && d.wd >= 5) noFds.push(t);
     });
 
     // Turnos: metade (para baixo) no turno B; no domingo tenta manter o do sábado
@@ -371,7 +421,7 @@ export function gerarEscala({
   const idxIni = dias.findIndex((d) => d.conta);
   tecs.forEach((t, ti) => {
     let seq = antesW[ti];
-    for (let i = 0; i < idxIni; i++) seq = folga[ti][i] ? 0 : seq + 1;
+    for (let i = 0; i < idxIni; i++) seq = folga[ti][i] || ferDia[ti][i] ? 0 : seq + 1;
     streakEntrada[t.id] = seq;
   });
 

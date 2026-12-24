@@ -8,6 +8,7 @@ function textoCelula(escala: EscalaMensal, t: Tecnico, dia: number, regras: Regr
   const c = escala.celulas[`${t.id}:${dia}`];
   if (!c) return "";
   if (c.status === "folga") return "Folga";
+  if (c.status === "ferias") return "Férias";
   const horario = horarioDaCelula(t, c, regras);
   if (c.status === "exaustao") return `Exaustão ${c.horarioExaustaoOverride ?? HORARIO_EXAUSTAO_PADRAO}`.trim();
   return horario;
@@ -44,12 +45,14 @@ export async function exportarExcel(
         ? ""
         : c.status === "folga"
           ? "Folga"
+          : c.status === "ferias"
+          ? "Férias"
           : c.status === "exaustao"
             ? "Exaustão"
             : wd >= 5
               ? "Fim de semana"
               : "Trabalho";
-      const horario = c && c.status !== "folga" ? textoCelula(escala, t, d, regras) : "";
+      const horario = c && c.status !== "folga" && c.status !== "ferias" ? textoCelula(escala, t, d, regras) : "";
       const lojas = c && c.status !== "folga" ? getLojasParaDia(t, d, escala.ano, escala.mes, c).join(", ") : "";
       tRows.push([d, nomeDia(wd), situacao, horario, lojas]);
     }

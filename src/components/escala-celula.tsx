@@ -42,7 +42,7 @@ function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoI
   const set = (patch: Partial<CelulaEscala>) => onChange(tecnico.id, dia, patch);
 
   const horario = horarioDaCelula(tecnico, celula, regras);
-  const lojas = celula && status !== "folga" ? getLojasParaDia(tecnico, dia, ano, mes, celula) : [];
+  const lojas = celula && status !== "folga" && status !== "ferias" ? getLojasParaDia(tecnico, dia, ano, mes, celula) : [];
   const personalizado = !!celula?.horarioOverride;
 
   let conteudo: React.ReactNode;
@@ -53,6 +53,9 @@ function EscalaCelulaBase({ tecnico, dia, ano, mes, wd, celula, regras, antesDoI
   } else if (status === "folga") {
     fundo = "bg-status-folga-bg";
     conteudo = <span className="text-xs font-semibold text-status-folga-fg">Folga</span>;
+  } else if (status === "ferias") {
+    fundo = "bg-status-ferias-bg";
+    conteudo = <span className="text-xs font-semibold text-status-ferias-fg">Férias</span>;
   } else if (status === "exaustao") {
     fundo = "bg-status-exaustao-bg";
     conteudo = (

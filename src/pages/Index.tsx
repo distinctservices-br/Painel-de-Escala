@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { CalendarOff, Download, History, Loader2, LogOut, Settings, Shuffle, Sparkles, Trash2 } from "lucide-react";
+import { CalendarOff, Download, Palmtree, History, Loader2, LogOut, Settings, Shuffle, Sparkles, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   AlertDialog,
@@ -26,6 +26,7 @@ import { DialogHistorico } from "@/components/dialog-historico";
 import { useEscala } from "@/hooks/use-escala";
 import { useTecnicos } from "@/hooks/use-tecnicos";
 import { useRegras } from "@/hooks/use-regras";
+import { useFerias } from "@/hooks/use-ferias";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { gerarEscala } from "@/lib/gerador-escala";
 import { validarEscala } from "@/lib/validador";
@@ -48,6 +49,7 @@ const Index = () => {
   const mesProx = mes === 12 ? 1 : mes + 1;
   const proxima = useEscala(anoProx, mesProx);
   const { regras, isLoading: loadingRegras } = useRegras();
+  const { ferias } = useFerias();
 
   const [dialogGerarOpen, setDialogGerarOpen] = useState(false);
   const [dialogExportarOpen, setDialogExportarOpen] = useState(false);
@@ -106,6 +108,7 @@ const Index = () => {
         escalaAnterior,
         escalaAtual: escala,
         escalaProxima,
+        ferias,
         seed: escala ? Math.floor(Math.random() * 1e6) + 2 : 1,
       });
       substituirEscala(nova);
@@ -154,6 +157,12 @@ const Index = () => {
           </div>
           <NavegacaoMes ano={ano} mes={mes} onChange={setMes} />
           <div className="flex items-center gap-1">
+            <Button variant="ghost" size="sm" asChild className="h-9 gap-1.5 px-2.5">
+              <Link to="/ferias">
+                <Palmtree className="h-4 w-4" />
+                <span className="hidden sm:inline">Férias</span>
+              </Link>
+            </Button>
             <Button variant="ghost" size="icon" asChild className="h-9 w-9" aria-label="Configurações">
               <Link to="/configuracoes">
                 <Settings className="h-4 w-4" />
@@ -350,6 +359,7 @@ function Legenda({ turnoA, turnoB }: { turnoA: string; turnoB: string }) {
     { cls: "bg-status-plantao-bg", label: `Fim de semana ${turnoA}` },
     { cls: "bg-status-turnob-bg", label: `Fim de semana ${turnoB}` },
     { cls: "bg-status-exaustao-bg", label: "Exaustão" },
+    { cls: "bg-status-ferias-bg", label: "Férias" },
     { cls: "bg-hachura", label: "Antes da 5x2" },
   ];
   return (

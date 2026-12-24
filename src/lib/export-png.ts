@@ -24,16 +24,19 @@ const ESCURO = {
   folgaBg:      "#2d0a0a",   // rose-950/80
   plantaoBg:    "#2d1a00",   // amber-950/80
   exaustBg:     "#0a1628",   // blue-950/80
+  feriasBg:     "#062a22",
 
   // Status text
   folgaTxt:     "#f87171",   // rose-400
   plantaoTxt:   "#fbbf24",   // amber-400
   exaustTxt:    "#60a5fa",   // blue-400
+  feriasTxt:    "#6ee7b7",
 
   // Status badge border
   folgaBorder:  "#7f1d1d",
   plantaoBorder:"#78350f",
   exaustBorder: "#1e40af",
+  feriasBorder: "#065f46",
 
   // General text
   txtPrimary:   "#f4f4f5",   // zinc-100
@@ -65,14 +68,17 @@ const CLARO: typeof ESCURO = {
   folgaBg:      "#fee2e2",
   plantaoBg:    "#fef3c7",
   exaustBg:     "#dbeafe",
+  feriasBg:     "#d1fae5",
 
   folgaTxt:     "#991b1b",
   plantaoTxt:   "#92400e",
   exaustTxt:    "#1e40af",
+  feriasTxt:    "#065f46",
 
   folgaBorder:  "#b91c1c",
   plantaoBorder:"#b45309",
   exaustBorder: "#1d4ed8",
+  feriasBorder: "#047857",
 
   txtPrimary:   "#09090b",
   txtSecondary: "#27272a",
@@ -272,6 +278,7 @@ export async function gerarPngTecnico(
         if (status === "folga")    bg = C.folgaBg;
         if (status === "plantao")  bg = C.plantaoBg;
         if (status === "exaustao") bg = C.exaustBg;
+        if (status === "ferias")   bg = C.feriasBg;
 
         ctx.fillStyle = bg;
         ctx.fillRect(cellX, rowY, DAY_COL, CELL_H);
@@ -286,6 +293,7 @@ export async function gerarPngTecnico(
         const dayColor = status === "folga"    ? C.folgaTxt
                        : status === "plantao"  ? C.plantaoTxt
                        : status === "exaustao" ? C.exaustTxt
+                       : status === "ferias"   ? C.feriasTxt
                        : isSat || isSun        ? C.txtSecondary
                        : C.txtPrimary;
 
@@ -296,6 +304,8 @@ export async function gerarPngTecnico(
         if (status === "folga") {
           // FOLGA — centered badge + text
           drawStatusBadge(ctx, cellX, rowY, DAY_COL, CELL_H, "FOLGA", C.folgaTxt, C.folgaBorder);
+        } else if (status === "ferias") {
+          drawStatusBadge(ctx, cellX, rowY, DAY_COL, CELL_H, "FÉRIAS", C.feriasTxt, C.feriasBorder);
         } else {
           if (lojas.length > 0) {
             // Reserve exactly 20px at the bottom for the schedule time
@@ -573,6 +583,7 @@ export async function gerarPngGeral(
         const horario = horarioDaCelula(t, cel, regras);
         if (cel.status === "folga") { bg = C.folgaBg; txt = C.folgaTxt; rotulo = "Folga"; peso = 700; }
         else if (cel.status === "exaustao") { bg = C.exaustBg; txt = C.exaustTxt; rotulo = "Exaust."; peso = 700; }
+        else if (cel.status === "ferias") { bg = C.feriasBg; txt = C.feriasTxt; rotulo = "Férias"; peso = 700; }
         else if (cel.status === "plantao") {
           const b = cel.turno === "B";
           bg = b ? turnoB.bg : C.plantaoBg; txt = b ? turnoB.txt : C.plantaoTxt;
@@ -584,7 +595,7 @@ export async function gerarPngGeral(
       ctx.textAlign = "center";
       ctx.fillStyle = txt;
       ctx.font = fonte(peso, rotulo === "Folga" ? 12 : 14);
-      const lojas = cel && cel.status !== "folga" ? getLojasParaDia(t, c.dia, c.fonte.ano, c.fonte.mes, cel) : [];
+      const lojas = cel && cel.status !== "folga" && cel.status !== "ferias" ? getLojasParaDia(t, c.dia, c.fonte.ano, c.fonte.mes, cel) : [];
       ctx.fillText(rotulo, x + colW / 2, y + (lojas.length ? meio - 2 : meio + 5));
       if (lojas.length) {
         ctx.fillStyle = C.txtSecondary;

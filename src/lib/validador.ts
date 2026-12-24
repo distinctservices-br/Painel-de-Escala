@@ -15,7 +15,8 @@ export type TipoProblema =
   | "trabalho-isolado"
   | "sequencia"
   | "fds-completo"
-  | "so-dia-util";
+  | "so-dia-util"
+  | "volta-ferias";
 
 export type ValidationIssue = {
   tipo: TipoProblema;
@@ -42,7 +43,7 @@ export function maiorSequencia(escala: EscalaMensal, tecId: string, primeiro = 1
   let max = seq;
   for (let d = inicio; d <= nd; d++) {
     // dia ainda não gerado: não conta
-    if (!escala.celulas[`${tecId}:${d}`] || ehFolga(escala, tecId, d)) seq = 0;
+    if (!escala.celulas[`${tecId}:${d}`] || ehFolga(escala, tecId, d) || statusDe(escala, tecId, d) === "ferias") seq = 0;
     else if (++seq > max) max = seq;
   }
   return max;
@@ -60,6 +61,7 @@ export function resumoDias(escala: EscalaMensal, tecnicos: Tecnico[]): ResumoDia
     for (const t of ativos) {
       const c = escala.celulas[`${t.id}:${dia}`];
       if (!c) continue;
+      if (c.status === "ferias") continue;
       if (c.status === "folga") { folgas++; continue; }
       trabalhando++;
       if (wd >= 5) {
@@ -159,15 +161,18 @@ export function validarEscala(
       const completa = weekdayMon0(escala.ano, escala.mes, ini) === 0 && weekdayMon0(escala.ano, escala.mes, fim) === 6 && ini >= primeiro;
       let n = 0;
       let faltando = false;
+      let fer = 0;
       for (let d = ini; d <= fim; d++) {
         if (!escala.celulas[`${tec.id}:${d}`]) faltando = true;
         if (ehFolga(escala, tec.id, d)) n++;
+        if (statusDe(escala, tec.id, d) === "ferias") fer++;
       }
-      if ((completa && !faltando && n !== 2) || n > 2) {
+      const certo = fer === 0 ? 2 : 7 - fer >= 6 ? 2 : 7 - fer >= 3 ? 1 : 0;
+      if ((completa && !faltando && n !== certo) || n > 2) {
         issues.push({
           tipo: "folgas-semana",
           severidade: "erro",
-          mensagem: `${tec.nome}: ${n} folga(s) na semana de ${ini} a ${fim} (o certo são 2)`,
+          mensagem: `${tec.nome}: ${n} folga(s) na semana de ${ini} a ${fim} (o certo são ${certo})`,
           tecnicoRelacionado: tec.id,
           diaRelacionado: ini,
         });
@@ -186,6 +191,19 @@ export function validarEscala(
           tipo: "trabalho-isolado",
           severidade: "erro",
           mensagem: `${tec.nome}: trabalha só 1 dia entre folgas (dia ${dd}); o mínimo são 2 dias`,
+          tecnicoRelacionado: tec.id,
+          diaRelacionado: dd,
+        });
+      }
+    }
+
+    // Volta de férias: o 1º dia depois das férias precisa ser de trabalho
+    for (let dd = Math.max(primeiro, 2); dd <= nd; dd++) {
+      if (statusDe(escala, tec.id, dd - 1) === "ferias" && ehFolga(escala, tec.id, dd)) {
+        issues.push({
+          tipo: "volta-ferias",
+          severidade: "erro",
+          mensagem: `${tec.nome}: volta de férias no dia ${dd} com folga; precisa voltar trabalhando`,
           tecnicoRelacionado: tec.id,
           diaRelacionado: dd,
         });
@@ -248,11 +266,17 @@ export function validarEscala(
     const temDados = Object.keys(escala.celulas).some((k) => k.startsWith(`${tec.id}:`));
     if (!temDados) continue;
     const n = fdsCompletosDeFolga(escala, tec.id, primeiro);
-    if (n < alvo) {
+    let livres = 0;
+    for (let d = primeiro; d < nd; d++) {
+      if (weekdayMon0(escala.ano, escala.mes, d) !== 5) continue;
+      if (statusDe(escala, tec.id, d) !== "ferias" && statusDe(escala, tec.id, d + 1) !== "ferias") livres++;
+    }
+    const alvoTec = livres === fdsNoMes ? alvo : Math.min(livres, Math.round((alvo * livres) / Math.max(1, fdsNoMes)));
+    if (n < alvoTec) {
       issues.push({
         tipo: "fds-completo",
         severidade: "erro",
-        mensagem: `${tec.nome}: folgou ${n} de ${alvo} fins de semana completos (sábado e domingo)`,
+        mensagem: `${tec.nome}: folgou ${n} de ${alvoTec} fins de semana completos (sábado e domingo)`,
         tecnicoRelacionado: tec.id,
       });
     }

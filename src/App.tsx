@@ -6,6 +6,7 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ThemeProvider } from "@/components/theme-provider";
 import Index from "./pages/Index.tsx";
 import Configuracoes from "./pages/Configuracoes.tsx";
+import Ferias from "./pages/Ferias.tsx";
 import Login from "./pages/Login.tsx";
 import AuthCallback from "./pages/AuthCallback.tsx";
 import NotFound from "./pages/NotFound.tsx";
@@ -31,6 +32,7 @@ const App = () => (
             <Route element={<ProtectedRoute />}>
               <Route path="/" element={<Index />} />
               <Route path="/configuracoes" element={<Configuracoes />} />
+              <Route path="/ferias" element={<Ferias />} />
             </Route>
             
             <Route path="*" element={<NotFound />} />
