@@ -1,5 +1,6 @@
 import { CelulaEscala, EscalaMensal, RegrasConfig, Tecnico, TurnoFds } from "./types";
 import { addDias, diasNoMes, formatarDataCurta, primeiroDia5x2 } from "./datas";
+import { alvoFolgasFds } from "./regras-fds";
 
 /**
  * Gerador da escala 5x2.
@@ -10,7 +11,8 @@ import { addDias, diasNoMes, formatarDataCurta, primeiroDia5x2 } from "./datas";
  * - Quem não trabalha no fim de semana folga sábado e domingo.
  * - Ninguém passa do máximo de dias seguidos trabalhando.
  * - Mínimo de técnicos em cada dia de fim de semana, com turno A e B.
- * - Cada técnico tem pelo menos 1 fim de semana completo (sáb + dom) de folga no mês.
+ * - Cada técnico tem 2 sábados e 2 domingos de folga no mês (ou o máximo possível
+ *   em meses com poucos fins de semana, sem tirar o mínimo do fim de semana).
  *
  * Objetivos (tenta cumprir):
  * - Evitar 3 ou mais folgas seguidas (ex.: sáb + dom e já seg).
@@ -156,13 +158,17 @@ export function gerarEscala({
     })
   );
 
-  // Fins de semana inteiros dentro do mês (objetivo de FDS completo)
-  const fdsDoMes: number[] = [];
-  for (let w = 0; w < W; w++) {
-    if (dias[w * 7 + 5].conta && dias[w * 7 + 5].diaMes !== null && dias[w * 7 + 6].diaMes !== null) fdsDoMes.push(w);
+  // Regra obrigatória: 2 sábados e 2 domingos de folga no mês para quem trabalha no FDS
+  const nFds = tecs.filter((t) => t.trabalhaFds).length;
+  let qtdSab = 0;
+  let qtdDom = 0;
+  for (const d of dias) {
+    if (!d.conta || d.diaMes === null) continue;
+    if (d.wd === 5) qtdSab++;
+    if (d.wd === 6) qtdDom++;
   }
-  // Regra obrigatória: pelo menos 1 fim de semana completo (sáb + dom) de folga no mês
-  const alvoFds = Math.min(Math.max(1, regras.minFdsCompletoFolga), fdsDoMes.length);
+  const alvoSab = alvoFolgasFds(qtdSab, nFds, regras.minTrabalhandoFimSemana);
+  const alvoDom = alvoFolgasFds(qtdDom, nFds, regras.minTrabalhandoFimSemana);
   const podeFds = tecs.map((t) => t.trabalhaFds);
 
   const folga: boolean[][] = Array.from({ length: T }, () => new Array(D).fill(false));
@@ -205,13 +211,19 @@ export function gerarEscala({
       suave += folgas * folgas * 10;
     }
 
-    // Fins de semana: objetivo de FDS completo e divisão justa (pela diferença da média)
+    // Fins de semana: sábados e domingos de folga obrigatórios e divisão justa
     const trabFds: number[] = [];
     for (let ti = 0; ti < T; ti++) {
       if (!podeFds[ti]) continue;
-      let completos = 0;
-      for (const w of fdsDoMes) if (folga[ti][w * 7 + 5] && folga[ti][w * 7 + 6]) completos++;
-      if (completos < alvoFds) duro += alvoFds - completos;
+      let sab = 0;
+      let dom = 0;
+      for (let i = 0; i < D; i++) {
+        if (!dias[i].conta || dias[i].diaMes === null || !folga[ti][i]) continue;
+        if (dias[i].wd === 5) sab++;
+        if (dias[i].wd === 6) dom++;
+      }
+      if (sab < alvoSab) duro += alvoSab - sab;
+      if (dom < alvoDom) duro += alvoDom - dom;
       let n = 0;
       for (let i = 0; i < D; i++) if (dias[i].conta && dias[i].diaMes !== null && dias[i].wd >= 5 && !folga[ti][i]) n++;
       trabFds.push(n);

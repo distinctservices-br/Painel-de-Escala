@@ -1,7 +1,7 @@
 import { CalendarCheck2, CheckCircle2, AlertTriangle, Flame, Sun } from "lucide-react";
 import { EscalaMensal, RegrasConfig, Tecnico } from "@/lib/types";
 import { primeiroDia5x2 } from "@/lib/datas";
-import { fdsCompletosDeFolga, maiorSequencia, ValidationIssue } from "@/lib/validador";
+import { maiorSequencia, ValidationIssue } from "@/lib/validador";
 import { cn } from "@/lib/utils";
 import { entradaCurta } from "@/lib/horarios";
 
@@ -45,11 +45,11 @@ export function CardsStatus({
   const primeiro = primeiroDia5x2(escala.ano, escala.mes, regras.dataInicio5x2) ?? 1;
 
   const falhasCobertura = issues.filter((i) => i.tipo === "cobertura-fds" || i.tipo === "turno-fds");
+  const falhasFds = issues.filter((i) => i.tipo === "fds-completo");
   const falhas5x2 = issues.filter((i) => i.tipo === "sequencia" || i.tipo === "folgas-semana");
   const tecs5x2ComErro = new Set(falhas5x2.map((i) => i.tecnicoRelacionado));
 
   const comFds = ativos.filter((t) => t.trabalhaFds);
-  const semFdsCompleto = comFds.filter((t) => fdsCompletosDeFolga(escala, t.id, primeiro) < 1);
 
   let maiorSeq = 0;
   let donoSeq = "";
@@ -78,15 +78,16 @@ export function CardsStatus({
         detalhe={`2 folgas por semana (seg a dom), máximo ${regras.maxDiasConsecutivos} dias seguidos`}
       />
       <Card
-        titulo="Fim de semana completo de folga"
+        titulo="Sábados e domingos de folga"
         icone={<CalendarCheck2 className="h-4 w-4" />}
+        ok={falhasFds.length === 0}
         valor={
           <span>
-            {comFds.length - semFdsCompleto.length}
+            {comFds.length - falhasFds.length}
             <span className="text-sm font-normal text-muted-foreground"> de {comFds.length} técnicos</span>
           </span>
         }
-        detalhe="Obrigatório: pelo menos 1 por técnico no mês"
+        detalhe="Obrigatório: 2 sábados e 2 domingos de folga no mês"
       />
       <Card
         titulo="Maior sequência trabalhando"

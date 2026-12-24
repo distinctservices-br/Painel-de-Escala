@@ -1,5 +1,6 @@
 import { EscalaMensal, RegrasConfig, Tecnico } from "./types";
 import { diasNoMes, nomeDia, primeiroDia5x2, weekdayMon0 } from "./datas";
+import { alvoFolgasFds } from "./regras-fds";
 
 export { diasNoMes, nomeDia, weekdayMon0 };
 
@@ -66,6 +67,20 @@ export function resumoDias(escala: EscalaMensal, tecnicos: Tecnico[]): ResumoDia
     }
     return { dia, wd, trabalhando, turnoA, turnoB, folgas };
   });
+}
+
+/** Quantos sábados e domingos de folga o técnico tem no mês */
+export function folgasFds(escala: EscalaMensal, tecId: string, primeiro = 1) {
+  const nd = diasNoMes(escala.ano, escala.mes);
+  let sab = 0;
+  let dom = 0;
+  for (let d = Math.max(primeiro, 1); d <= nd; d++) {
+    if (!ehFolga(escala, tecId, d)) continue;
+    const wd = weekdayMon0(escala.ano, escala.mes, d);
+    if (wd === 5) sab++;
+    if (wd === 6) dom++;
+  }
+  return { sab, dom };
 }
 
 export function fdsCompletosDeFolga(escala: EscalaMensal, tecId: string, primeiro = 1): number {
@@ -196,21 +211,31 @@ export function validarEscala(
     }
   }
 
-  // Pelo menos 1 fim de semana completo de folga no mês (sábado e domingo)
-  let fdsNoMes = 0;
-  for (let d = primeiro; d < nd; d++) if (weekdayMon0(escala.ano, escala.mes, d) === 5) fdsNoMes++;
-  if (fdsNoMes > 0) {
-    for (const tec of ativos.filter((t) => t.trabalhaFds)) {
-      const temDados = Object.keys(escala.celulas).some((k) => k.startsWith(`${tec.id}:`));
-      if (!temDados) continue;
-      if (fdsCompletosDeFolga(escala, tec.id, primeiro) < 1) {
-        issues.push({
-          tipo: "fds-completo",
-          severidade: "erro",
-          mensagem: `${tec.nome}: sem nenhum fim de semana completo de folga no mês`,
-          tecnicoRelacionado: tec.id,
-        });
-      }
+  // 2 sábados e 2 domingos de folga no mês (ou o máximo possível)
+  const fdsTecs = ativos.filter((t) => t.trabalhaFds);
+  let qtdSab = 0;
+  let qtdDom = 0;
+  for (let d = primeiro; d <= nd; d++) {
+    const wd = weekdayMon0(escala.ano, escala.mes, d);
+    if (wd === 5) qtdSab++;
+    if (wd === 6) qtdDom++;
+  }
+  const alvoSab = alvoFolgasFds(qtdSab, fdsTecs.length, regras.minTrabalhandoFimSemana);
+  const alvoDom = alvoFolgasFds(qtdDom, fdsTecs.length, regras.minTrabalhandoFimSemana);
+  for (const tec of fdsTecs) {
+    const temDados = Object.keys(escala.celulas).some((k) => k.startsWith(`${tec.id}:`));
+    if (!temDados) continue;
+    const { sab, dom } = folgasFds(escala, tec.id, primeiro);
+    const falta: string[] = [];
+    if (sab < alvoSab) falta.push(`${sab} de ${alvoSab} sábados`);
+    if (dom < alvoDom) falta.push(`${dom} de ${alvoDom} domingos`);
+    if (falta.length) {
+      issues.push({
+        tipo: "fds-completo",
+        severidade: "erro",
+        mensagem: `${tec.nome}: folgou ${falta.join(" e ")}`,
+        tecnicoRelacionado: tec.id,
+      });
     }
   }
 

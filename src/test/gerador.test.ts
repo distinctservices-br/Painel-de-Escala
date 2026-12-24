@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { gerarEscala } from "@/lib/gerador-escala";
-import { validarEscala, maiorSequencia, fdsCompletosDeFolga } from "@/lib/validador";
+import { validarEscala, maiorSequencia, folgasFds } from "@/lib/validador";
 import { REGRAS_PADRAO, Tecnico, EscalaMensal } from "@/lib/types";
 import { diasNoMes, weekdayMon0 } from "@/lib/datas";
 
@@ -60,7 +60,14 @@ describe("gerador 5x2", () => {
       if (mes === 12) expect(escala.celulas["ygor:13"]).toBeUndefined();
       // 2 folgas em cada semana completa e nunca 3 seguidas
       expect(issues.filter((i) => i.tipo === "folgas-seguidas")).toEqual([]);
-      for (const t of tecnicos.filter((x) => x.trabalhaFds)) expect(fdsCompletosDeFolga(escala, t.id, mes === 12 ? 14 : 1), t.nome).toBeGreaterThanOrEqual(1);
+      expect(issues.filter((i) => i.tipo === "fds-completo")).toEqual([]);
+      if (mes !== 12) {
+        for (const t of tecnicos.filter((x) => x.trabalhaFds)) {
+          const f = folgasFds(escala, t.id);
+          expect(f.sab, `${t.nome} sábados`).toBeGreaterThanOrEqual(2);
+          expect(f.dom, `${t.nome} domingos`).toBeGreaterThanOrEqual(2);
+        }
+      }
       // continuidade: a semana que cruza a virada do mês tem 2 folgas no total
       if (anterior && weekdayMon0(ano, mes, 1) !== 0) {
         const ndAnt = diasNoMes(anterior.ano, anterior.mes);
