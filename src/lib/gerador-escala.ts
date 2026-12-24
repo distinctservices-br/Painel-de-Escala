@@ -1,6 +1,6 @@
 import { CelulaEscala, EscalaMensal, RegrasConfig, Tecnico, TurnoFds } from "./types";
 import { addDias, diasNoMes, formatarDataCurta, primeiroDia5x2 } from "./datas";
-import { alvoFolgasFds } from "./regras-fds";
+import { alvoFolgasFds, IDEAL_TRABALHANDO_FDS } from "./regras-fds";
 
 /**
  * Gerador da escala 5x2.
@@ -229,6 +229,9 @@ export function gerarEscala({
       }
       if (wd >= 5) {
         if (trab < regras.minTrabalhandoFimSemana) duro += regras.minTrabalhandoFimSemana - trab;
+        // ideal (quando der): 4 trabalhando
+        const ideal = Math.max(regras.minTrabalhandoFimSemana, IDEAL_TRABALHANDO_FDS);
+        if (trab < ideal) suave += 200 * (ideal - trab) * (ideal - trab);
       } else if (trab < regras.minTrabalhandoDiaUtil) {
         suave += 300 * (regras.minTrabalhandoDiaUtil - trab);
       }
@@ -268,6 +271,23 @@ export function gerarEscala({
     let atual = custo(sol);
     for (let it = 0; it < ITER; it++) {
       const temp = 300 * Math.pow(0.001, it / ITER);
+      // troca: dois técnicos trocam a semana entre si (mantém a cobertura)
+      if (rand() < 0.35) {
+        const [ti, w] = pick(variaveis);
+        const [tj, wj] = pick(variaveis);
+        if (wj === w && tj !== ti && sol[ti][w] !== sol[tj][w] &&
+            opcoes[ti][w].includes(sol[tj][w]) && opcoes[tj][w].includes(sol[ti][w])) {
+          const a = sol[ti][w], b = sol[tj][w];
+          sol[ti][w] = b; sol[tj][w] = a;
+          const c = custo(sol);
+          const delta = c.total - atual.total;
+          if (delta <= 0 || rand() < Math.exp(-delta / temp)) {
+            atual = c;
+            if (c.total < melhorCusto.total) { melhorCusto = c; melhor = sol.map((x) => [...x]); }
+          } else { sol[ti][w] = a; sol[tj][w] = b; }
+        }
+        continue;
+      }
       const [ti, w] = pick(variaveis);
       // às vezes muda duas semanas seguidas do mesmo técnico
       const w2 = rand() < 0.3 && w + 1 < W && opcoes[ti][w + 1].length > 1 ? w + 1 : -1;

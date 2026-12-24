@@ -1,12 +1,13 @@
 import { EscalaMensal, RegrasConfig, Tecnico } from "./types";
 import { diasNoMes, nomeDia, primeiroDia5x2, weekdayMon0 } from "./datas";
-import { alvoFolgasFds } from "./regras-fds";
+import { alvoFolgasFds, IDEAL_TRABALHANDO_FDS } from "./regras-fds";
 
 export { diasNoMes, nomeDia, weekdayMon0 };
 
 export type TipoProblema =
   | "cobertura-fds"
   | "turno-fds"
+  | "ideal-fds"
   | "cobertura-dia-util"
   | "folgas-semana"
   | "folgas-separadas"
@@ -125,6 +126,15 @@ export function validarEscala(
           tipo: "turno-fds",
           severidade: "erro",
           mensagem: `${nomeDia(r.wd)} ${r.dia}: falta alguém ${falta}`,
+          diaRelacionado: r.dia,
+        });
+      }
+      const ideal = Math.max(regras.minTrabalhandoFimSemana, IDEAL_TRABALHANDO_FDS);
+      if (r.trabalhando >= regras.minTrabalhandoFimSemana && r.turnoA > 0 && r.turnoB > 0 && r.trabalhando < ideal) {
+        issues.push({
+          tipo: "ideal-fds",
+          severidade: "aviso",
+          mensagem: `${nomeDia(r.wd)} ${r.dia}: ${r.trabalhando} trabalhando (ideal ${ideal}, quando der)`,
           diaRelacionado: r.dia,
         });
       }

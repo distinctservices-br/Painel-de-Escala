@@ -48,6 +48,8 @@ export function DialogGerar({
                   Fim de semana com pelo menos {regras.minTrabalhandoFimSemana}, entrando às {entradaCurta(regras.turnoFdsA)} e às{" "}
                   {entradaCurta(regras.turnoFdsB)}
                 </li>
+                <li>Quando der, 4 no fim de semana (2 às {entradaCurta(regras.turnoFdsA)} e 2 às {entradaCurta(regras.turnoFdsB)})</li>
+                <li>Mínimo de 2 dias trabalhando entre uma folga e outra</li>
                 <li>Máximo de {regras.maxDiasConsecutivos} dias seguidos trabalhando</li>
                 <li>Continua a semana que começou no mês anterior</li>
               </ul>

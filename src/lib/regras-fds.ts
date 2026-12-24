@@ -11,3 +11,10 @@ export function alvoFolgasFds(fdsNoMes: number, tecnicosFds: number, minTrabalha
   const capacidade = fdsNoMes * Math.max(0, tecnicosFds - minTrabalhando);
   return Math.min(FOLGAS_FDS_POR_MES, fdsNoMes, Math.floor(capacidade / tecnicosFds));
 }
+
+/**
+ * Ideal de pessoas trabalhando em cada sábado e domingo (2 entrando 8h e 2 às 11h).
+ * Não é obrigatório: vale quando der. A prioridade são os 2 fins de semana
+ * completos de folga de cada técnico e o mínimo obrigatório (regras).
+ */
+export const IDEAL_TRABALHANDO_FDS = 4;
