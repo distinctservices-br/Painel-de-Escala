@@ -211,29 +211,20 @@ export function validarEscala(
     }
   }
 
-  // 2 sábados e 2 domingos de folga no mês (ou o máximo possível)
+  // 2 fins de semana completos (sábado e domingo) de folga no mês
   const fdsTecs = ativos.filter((t) => t.trabalhaFds);
-  let qtdSab = 0;
-  let qtdDom = 0;
-  for (let d = primeiro; d <= nd; d++) {
-    const wd = weekdayMon0(escala.ano, escala.mes, d);
-    if (wd === 5) qtdSab++;
-    if (wd === 6) qtdDom++;
-  }
-  const alvoSab = alvoFolgasFds(qtdSab, fdsTecs.length, regras.minTrabalhandoFimSemana);
-  const alvoDom = alvoFolgasFds(qtdDom, fdsTecs.length, regras.minTrabalhandoFimSemana);
+  let fdsNoMes = 0;
+  for (let d = primeiro; d < nd; d++) if (weekdayMon0(escala.ano, escala.mes, d) === 5) fdsNoMes++;
+  const alvo = alvoFolgasFds(fdsNoMes, fdsTecs.length, regras.minTrabalhandoFimSemana);
   for (const tec of fdsTecs) {
     const temDados = Object.keys(escala.celulas).some((k) => k.startsWith(`${tec.id}:`));
     if (!temDados) continue;
-    const { sab, dom } = folgasFds(escala, tec.id, primeiro);
-    const falta: string[] = [];
-    if (sab < alvoSab) falta.push(`${sab} de ${alvoSab} sábados`);
-    if (dom < alvoDom) falta.push(`${dom} de ${alvoDom} domingos`);
-    if (falta.length) {
+    const n = fdsCompletosDeFolga(escala, tec.id, primeiro);
+    if (n < alvo) {
       issues.push({
         tipo: "fds-completo",
         severidade: "erro",
-        mensagem: `${tec.nome}: folgou ${falta.join(" e ")}`,
+        mensagem: `${tec.nome}: folgou ${n} de ${alvo} fins de semana completos (sábado e domingo)`,
         tecnicoRelacionado: tec.id,
       });
     }

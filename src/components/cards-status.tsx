@@ -78,7 +78,7 @@ export function CardsStatus({
         detalhe={`2 folgas por semana (seg a dom), máximo ${regras.maxDiasConsecutivos} dias seguidos`}
       />
       <Card
-        titulo="Sábados e domingos de folga"
+        titulo="Fins de semana completos de folga"
         icone={<CalendarCheck2 className="h-4 w-4" />}
         ok={falhasFds.length === 0}
         valor={
@@ -87,7 +87,7 @@ export function CardsStatus({
             <span className="text-sm font-normal text-muted-foreground"> de {comFds.length} técnicos</span>
           </span>
         }
-        detalhe="Obrigatório: 2 sábados e 2 domingos de folga no mês"
+        detalhe="Obrigatório: 2 fins de semana (sábado e domingo) no mês"
       />
       <Card
         titulo="Maior sequência trabalhando"
