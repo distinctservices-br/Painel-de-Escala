@@ -11,6 +11,7 @@ export type TipoProblema =
   | "folgas-semana"
   | "folgas-separadas"
   | "folgas-seguidas"
+  | "trabalho-isolado"
   | "sequencia"
   | "fds-completo"
   | "so-dia-util";
@@ -162,6 +163,23 @@ export function validarEscala(
         });
       }
       seg = fim;
+    }
+
+    // Mínimo de 2 dias trabalhando entre folgas (nada de folga, trabalha, folga)
+    for (let dd = primeiro + 1; dd < nd; dd++) {
+      const c = escala.celulas[`${tec.id}:${dd}`];
+      if (!c || c.status === "folga") continue;
+      const antes = escala.celulas[`${tec.id}:${dd - 1}`];
+      const depois = escala.celulas[`${tec.id}:${dd + 1}`];
+      if (antes?.status === "folga" && depois?.status === "folga") {
+        issues.push({
+          tipo: "trabalho-isolado",
+          severidade: "erro",
+          mensagem: `${tec.nome}: trabalha só 1 dia entre folgas (dia ${dd}); o mínimo são 2 dias`,
+          tecnicoRelacionado: tec.id,
+          diaRelacionado: dd,
+        });
+      }
     }
 
     // Evitar 3 ou mais folgas seguidas (ex.: sáb + dom e já seg)

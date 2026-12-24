@@ -10,6 +10,7 @@ import { alvoFolgasFds } from "./regras-fds";
  *   As folgas podem ser seguidas ou separadas.
  * - Quem não trabalha no fim de semana folga sábado e domingo.
  * - Ninguém passa do máximo de dias seguidos trabalhando.
+ * - Entre duas folgas há pelo menos 2 dias de trabalho (nada de folga, trabalha, folga).
  * - Mínimo de técnicos em cada dia de fim de semana, com turno A e B.
  * - Cada técnico tem 2 fins de semana completos (sábado e domingo) de folga no mês
  *   (ou o máximo possível em meses com poucos fins de semana, sem tirar o mínimo).
@@ -138,6 +139,11 @@ export function gerarEscala({
     antesF.push(f);
   });
 
+  // Antes do bloco de trabalho que vem do mês anterior havia uma folga?
+  const antesFolgaAntesDoBloco: boolean[] = tecs.map(
+    (t, ti) => antesW[ti] > 0 && statusSalvo(t.id, addDias(segunda0, -(antesW[ti] + 1))) === "F"
+  );
+
   // Opções de folga por técnico e semana (máscaras de 7 bits)
   const opcoes: number[][][] = tecs.map((t, ti) =>
     Array.from({ length: W }, (_, w) => {
@@ -166,6 +172,15 @@ export function gerarEscala({
     const dom = dias[w * 7 + 6];
     if (sab.conta && sab.diaMes !== null && dom.diaMes !== null) fdsDoMes.push(w);
   }
+  // Fim de semana que já cai no mês seguinte: dar o máximo de folgas completas
+  // ali ajuda o próximo mês a fechar os 2 fins de semana de cada técnico.
+  const fdsProximo: number[] = [];
+  for (let w = 0; w < W; w++) {
+    const sab = dias[w * 7 + 5];
+    const dom = dias[w * 7 + 6];
+    if (sab.conta && sab.diaMes === null && dom.diaMes === null) fdsProximo.push(w);
+  }
+  const capFds = Math.max(0, nFds - regras.minTrabalhandoFimSemana);
   const alvoFds = alvoFolgasFds(fdsDoMes.length, nFds, regras.minTrabalhandoFimSemana);
   const podeFds = tecs.map((t) => t.trabalhaFds);
 
@@ -181,11 +196,22 @@ export function gerarEscala({
     for (let ti = 0; ti < T; ti++) {
       let seq = antesW[ti];
       let runF = antesF[ti];
-      for (let i = 0; i < D; i++) {
+      // o bloco de trabalho atual começou logo depois de uma folga?
+      let depoisDeFolga = antesW[ti] === 0 ? antesF[ti] > 0 : antesFolgaAntesDoBloco[ti];
+      for (const w of fdsProximo) {
+      let n = 0;
+      for (let ti = 0; ti < T; ti++) if (tecs[ti].trabalhaFds && folga[ti][w*7+5] && folga[ti][w*7+6]) n++;
+      suave += 150 * Math.max(0, capFds - n);
+    }
+
+    for (let i = 0; i < D; i++) {
         if (folga[ti][i]) {
+          // Proibido folga, 1 dia de trabalho, folga (mínimo 2 dias trabalhando entre folgas)
+          if (seq === 1 && depoisDeFolga) duro += 1;
           seq = 0;
           if (++runF >= 3) suave += 400; // evita sáb + dom e já seg
         } else {
+          if (seq === 0) depoisDeFolga = runF > 0;
           runF = 0;
           if (++seq > max) duro += 1;
         }
